@@ -404,6 +404,7 @@ function buildPanels() {
     : ["a", "b", "diff"].filter(k => state.shown[k]).map(kind => ({ kind, ctx: null }));
   const maps = $("maps");
   maps.style.setProperty("--cols", specs.length);
+  maps.classList.toggle("multi", specs.length > 1); // con varios mapas, el título reserva dos líneas para que queden alineados
   maps.innerHTML = "";
   panels = specs.map(({ kind, ctx }) => {
     const fig = document.createElement("figure");
@@ -558,7 +559,7 @@ function syncUrl() {
 }
 
 let activeList = [];
-const SEC_TITLES = { datos: "Datos", vista: "Vista", filtros: "Filtros" };
+const SEC_TITLES = { vistas: "Vistas", datos: "Datos", vista: "Vista", filtros: "Filtros" };
 function describeFilter(w) {
   const f = filterOf(w), cfg = cfgOf(w), u = cfg.viewUnit ?? cfg.unit;
   if (f.op === "lt" && Number.isFinite(f.v1)) return `< ${num(f.v1)} ${u}`;
@@ -623,12 +624,11 @@ function drawPanel(p) {
 
   const ink = dark() ? "230,233,237" : "27,31,36", ring = dark() ? "#1a1a19" : "#ffffff";
   ctx.lineJoin = "round";
-  ctx.strokeStyle = `rgba(${ink},0.6)`; ctx.lineWidth = 1.3 * dpr;
-  for (const line of coast) {
-    ctx.beginPath();
-    line.forEach(([lon, lat], k) => { const [x, y] = to(lon, lat); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-    ctx.stroke();
-  }
+  // Costa y fronteras marcadas: trazo oscuro y grueso sobre un halo claro, para que destaquen sobre cualquier color del mapa
+  const coastPath = new Path2D();
+  for (const line of coast) line.forEach(([lon, lat], k) => { const [x, y] = to(lon, lat); k ? coastPath.lineTo(x, y) : coastPath.moveTo(x, y); });
+  ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 3.6 * dpr; ctx.stroke(coastPath);
+  ctx.strokeStyle = `rgba(${ink},0.9)`; ctx.lineWidth = 1.7 * dpr; ctx.stroke(coastPath);
   if (L.wind) {
     const st = arrowStyle();
     if (p.kind !== "a" && L.rawB) drawArrows(ctx, "B", st.B, 1.8, crop, f, dpr, cssW);
@@ -649,7 +649,10 @@ function drawPanel(p) {
   const ft = filterText(), et = elevText();
   const flt = [ft && `${p.kind === "diff" ? "valor en alguna salida" : "valor"} ${ft}`, et].filter(Boolean).join(" · ");
   // línea 1: salida (o "última − anterior"); línea 2: alcance y fecha del pronóstico; línea 3 (reservada): filtros
-  p.caption.innerHTML = `<b>${state.dual ? cfg.label : panelName(p.kind)}</b> <span>· ${meta.run}</span><span class="fc">${meta.fc || "&nbsp;"}</span>` +
+  // nombre de la variable en grande (y, con una sola variable, qué mapa es: última salida, anterior, diferencia); modelo y salida; alcance y fecha
+  const kindTxt = state.dual || cfg.static ? "" : panelName(p.kind), runTxt = meta.run.startsWith("UKV") ? meta.run : `UKV 2 km · ${meta.run}`;
+  p.caption.innerHTML = `<span class="cap-t"><span class="vt">${cfg.label}</span>${kindTxt ? `<span class="kd">${kindTxt}</span>` : ""}</span>` +
+    `<span class="run">${runTxt}</span><span class="fc">${meta.fc || "&nbsp;"}</span>` +
     // línea reservada aunque no haya filtro: así activarlo o quitarlo no desplaza los mapas
     `<span class="flt">${flt ? `solo: ${flt}` : ""}</span>`;
   drawLegend(p, cfg, L, img);
@@ -668,7 +671,8 @@ function contourData(src, cs) {
   const { cfg, layers: L, cache } = cs;
   if (cache[src]) return cache[src];
   const g = L.grid, { step } = cfg.contour;
-  const lo = Math.max(cfg.range[0], cfg.minValue ?? -Infinity), hi = Math.min(cfg.range[1], cfg.maxValue ?? Infinity);
+  const [rlo, rhi] = cfg.contour.range ?? cfg.range; // por defecto, el rango de color
+  const lo = Math.max(rlo, cfg.minValue ?? -Infinity), hi = Math.min(rhi, cfg.maxValue ?? Infinity);
   const levels = contourLevels(lo, hi, step);
   let data = L[src] ?? L.a;
   if (!cfg.static) for (let n = 0; n < (cfg.contour.smooth ?? 1); n++) data = smoothField(data, g.nx, g.ny);
@@ -1014,7 +1018,7 @@ function diffTiles(cfg, layers, ok, filtered, scopeCount) {
   return tiles;
 }
 
-const where = (g, k) => k >= 0 ? ` <small>${cellLonLat(g, k)}</small>` : "";
+const where = (g, k) => k >= 0 ? ` <small>${cellLonLat(g, k)}${state.orog ? ` · ${Math.round(state.orog[k])} m` : ""}</small>` : "";
 
 // Mínimo, media y máximo de los datos de cada mapa en bruto mostrado (solo de las celdas que cumplen los filtros).
 function rawTiles(cfg, layers, arr, name, okv, filtered, sc) {
@@ -1056,7 +1060,8 @@ function drawStats(cfg, layers) {
   const body = state.dual && state.sec.layers
     ? [null, state.sec].map(ctx => withCtx(ctx, () => `<div class="scope"><b>${state.cfg.label}</b></div>` + statsTiles(state.cfg, state.layers))).join("")
     : statsTiles(cfg, layers);
-  $("stats").innerHTML = `<div class="scope">Estadísticas del ámbito: <b>${scopeLabel()}</b> · ≈ ${(count * 4).toLocaleString("es-ES")} km²</div>` + body;
+  const frame = state.meta?.a?.fc ? ` · fotograma <b>${state.meta.a.fc}</b>` : "";
+  $("stats").innerHTML = `<div class="scope">Estadísticas del ámbito: <b>${scopeLabel()}</b> · ≈ ${(count * 4).toLocaleString("es-ES")} km²${frame}</div>` + body;
 }
 
 // ---------- Tooltip ----------
@@ -1108,6 +1113,9 @@ function onMove(e, canvas, kind) {
     html += `<br>${muted(`Terreno ${Math.round(state.orog[k])} m${sup}`)}`;
   }
   tip.innerHTML = html;
+  // el último punto observado queda también en las estadísticas (coordenadas y valores)
+  const pi = $("pointinfo"); pi.hidden = false;
+  pi.innerHTML = `<div class="scope"><b>Punto observado</b> · ${cellLonLat(g, k)} · celda ${i}, ${j}</div>${html}`;
   tip.style.display = "block";
   if (e.pointerType === "touch") { // el dedo tapa lo que hay debajo: el cuadro va encima del punto tocado
     tip.style.left = Math.max(8, Math.min(e.clientX - 70, innerWidth - tip.offsetWidth - 8)) + "px";
@@ -1297,6 +1305,52 @@ function setPlaying(v) {
   if (v) playLoop();
 }
 
+// ---------- Vistas: presets de fábrica y favoritos ----------
+// Una vista es un trozo de URL (variable, modo, zona, isolíneas…) sin fecha, salida ni alcance: al aplicarla se conservan los actuales.
+const BUILTIN_VIEWS = [
+  { name: "Temperatura y nubosidad", q: "v=t&m=2&v2=cloud" },
+  { name: "Viento y presión", q: "v=wind&c=1&ov=pmsl&mk=highlow" },
+  { name: "Presión con altas y bajas", q: "v=pmsl&c=1&mk=highlow" },
+  { name: "Lluvia 6 h y viento", q: "v=acc6&m=2&v2=wvec" },
+  { name: "Precipitación e isobaras", q: "v=precip&c=1&ov=pmsl" },
+  { name: "Nieve y cota", q: "v=snow6&m=2&v2=snowline" },
+  { name: "Niebla y visibilidad", q: "v=vis&m=2&v2=fog" },
+  { name: "Tmáx / Tmín de 6 h", q: "v=tmax6&m=2&v2=tmin6" },
+];
+const loadFavs = () => { try { const v = JSON.parse(localStorage.getItem("ukv.favs") ?? "[]"); return Array.isArray(v) ? v.filter(f => f && typeof f.name === "string" && typeof f.q === "string") : []; } catch { return []; } };
+const saveFavs = f => { try { localStorage.setItem("ukv.favs", JSON.stringify(f)); } catch { /* sin almacenamiento */ } };
+function applyView(q) {
+  const cur = new URLSearchParams(location.hash.slice(1)), out = new URLSearchParams(q);
+  for (const k of ["d", "r", "l"]) if (cur.has(k)) out.set(k, cur.get(k));
+  location.hash = out.toString(); // el manejador de hashchange aplica el estado y recarga
+}
+function renderViews() {
+  const chip = (text, attrs) => { const b = document.createElement("button"); b.className = "vchip"; b.textContent = text; Object.assign(b.dataset, attrs); return b; };
+  $("builtin").replaceChildren(...BUILTIN_VIEWS.map((v, i) => chip(v.name, { b: i })));
+  const favs = loadFavs();
+  $("favs").replaceChildren(...(favs.length ? favs.map((f, i) => {
+    const w = document.createElement("span"); w.className = "fav";
+    const d = document.createElement("button"); d.className = "vdel"; d.textContent = "✕"; d.title = "Borrar esta vista"; d.dataset.d = i;
+    w.append(chip(f.name, { f: i }), d); return w;
+  }) : [Object.assign(document.createElement("span"), { className: "vempty", textContent: "Aún no hay vistas guardadas." })]));
+}
+function initViews() {
+  renderViews();
+  $("views").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.b !== undefined) applyView(BUILTIN_VIEWS[Number(b.dataset.b)].q);
+    else if (b.dataset.f !== undefined) applyView(loadFavs()[Number(b.dataset.f)].q);
+    else if (b.dataset.d !== undefined) { const f = loadFavs(); f.splice(Number(b.dataset.d), 1); saveFavs(f); renderViews(); }
+    else if (b.id === "saveView") {
+      const name = (window.prompt("Nombre de la vista:", state.dual ? `${$("variable").selectedOptions[0].textContent} + ${$("variable2").selectedOptions[0].textContent}` : $("variable").selectedOptions[0].textContent) ?? "").trim();
+      if (!name) return;
+      syncUrl();
+      const q = new URLSearchParams(location.hash.slice(1)); for (const k of ["d", "r", "l"]) q.delete(k);
+      const favs = loadFavs().filter(f => f.name !== name); favs.push({ name, q: q.toString() }); saveFavs(favs); renderViews();
+    }
+  });
+}
+
 // ---------- Atajos de teclado ----------
 const SHORTCUTS = [
   ["← →", "Alcance anterior / siguiente"], ["Mayús + ← →", "Saltar 24 h"], ["Inicio / Fin", "Primer / último alcance"],
@@ -1420,6 +1474,7 @@ function init() {
   $("next").onclick = () => moveLead(1);
   $("play").onclick = () => setPlaying(!playing);
   initShortcuts();
+  initViews();
   document.addEventListener("pointerdown", e => { if (!e.target.closest("#maps canvas")) hideTip(); }); // un toque fuera de los mapas oculta el cuadro de valores
   // Tras elegir una opción, el selector suelta el foco: así las flechas y demás atajos siguen funcionando sin hacer clic fuera
   for (const el of document.querySelectorAll("#controls select, #date")) el.addEventListener("change", () => el.blur());

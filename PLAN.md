@@ -309,3 +309,12 @@ Para cambiar una paleta basta editar `palette` de esa variable; para añadir una
 ## Secciones del panel destacadas (20 oct)
 
 - Los títulos **Datos, Vista y Filtros** llevan una **banda de color** a todo el ancho (como un resaltado), con una barra gruesa a la izquierda (sin subrayado bajo el título): azul (Datos), verde (Vista) y ámbar (Filtros), con variantes más claras en el tema oscuro (`--sec-*`, `color-mix` sobre el fondo del panel). Al pasar el ratón la banda se intensifica. Sin cambios de comportamiento (siguen plegándose, con el número de ajustes activos).
+
+## Primer bloque del documento de mejoras (30 nov)
+
+Del documento «Mejoras» (14 ideas) se hace primero lo más sencillo:
+- **Isolíneas de presión hasta 940 hPa:** `contour.range` (nuevo) permite contornear fuera del rango de color; la presión usa 940–1060 hPa (31 niveles cada 4 hPa; principales y etiquetadas cada 20).
+- **Fronteras más marcadas:** la costa se dibuja con un trazo oscuro más grueso (1,7 px, opacidad 0,9) sobre un halo claro de 3,6 px, para que destaque sobre cualquier color del mapa.
+- **Cabecera de cada mapa** (ideas 2 y 9): el nombre de la variable en grande (1,1 rem, negrita) con una etiqueta del mapa (Última salida / Salida anterior / Diferencia; en el modo de dos variables no hace falta), debajo «UKV 2 km · salida 15Z lun 5 ene» y el alcance con la fecha de validez. Con varios mapas el título reserva dos líneas para que queden alineados.
+- **Vistas guardadas / favoritos** (idea 3): nueva sección «Vistas» (plegada por defecto, morada) con 8 vistas de fábrica (temperatura y nubosidad, viento y presión, presión con altas y bajas, lluvia 6 h y viento, precipitación e isobaras, nieve y cota, niebla y visibilidad, Tmáx/Tmín de 6 h) y «Mis vistas» (`ukv.favs` en `localStorage`; «＋ Guardar la vista actual» pide un nombre; ✕ borra). Una vista es un trozo de la URL (variable, modo, zona, isolíneas, valores, filtros…) **sin fecha, salida ni alcance**: al aplicarla se conservan los actuales.
+- **Estadísticas** (parte fácil de la idea 10): bloque «Punto observado» con las coordenadas, la celda y los valores del último punto sobre el que se pasó el cursor o se tocó (también con dos variables); el máximo y el mínimo añaden la **altura del terreno** de su celda; la cabecera de las estadísticas indica el **fotograma** (alcance y hora de validez) al que se refieren. La hora del máximo «en el periodo» (todos los fotogramas) queda para el bloque de series temporales.

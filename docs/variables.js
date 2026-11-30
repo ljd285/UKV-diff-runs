@@ -24,7 +24,7 @@
 //   maxValue          Valor máximo mostrado (en la unidad de los mapas): las celdas por encima no se pintan (se ve el fondo);
 //                     solo afecta al dibujo, no a las estadísticas. En la diferencia se omiten si lo están en ambas salidas.
 //   contour           {step, major, smooth?}: isolíneas cada `step` (en la unidad de los mapas), dentro del rango fijo; cada `major`-ésima
-//                     línea es más gruesa y lleva el valor escrito; `smooth` = pasadas de suavizado previas (por defecto 1); `minSegs` = se descartan las líneas con menos segmentos (ruido).
+//                     línea es más gruesa y lleva el valor escrito; `range` = niveles solo dentro de [min, max] (por defecto, el rango de color); `smooth` = pasadas de suavizado previas (por defecto 1); `minSegs` = se descartan las líneas con menos segmentos (ruido).
 //   static            true: no varía con la salida ni con el alcance (p. ej. el relieve). Se muestra solo en bruto,
 //                     sin comparación, y se lee siempre del alcance 0.
 //   range             Rango FIJO [min, max] de los mapas de cada salida, en la unidad mostrada (viewUnit para el viento).
@@ -255,3 +255,5 @@ const CONTOURS = { // [equidistancia, cada cuántas una principal, pasadas de su
   vis: [5, 2, 3], fog: [25, 2, 3],
 };
 for (const [k, [step, major, smooth = 1, minSegs = 15]] of Object.entries(CONTOURS)) VARIABLES[k].contour = { step, major, smooth, minSegs };
+// La presión se contornea más allá del rango de color (980–1040 hPa): borrascas profundas hasta 940 hPa y anticiclones hasta 1060.
+VARIABLES.pmsl.contour.range = [940, 1060];
