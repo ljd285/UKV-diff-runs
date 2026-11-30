@@ -559,7 +559,7 @@ function syncUrl() {
 }
 
 let activeList = [];
-const SEC_TITLES = { vistas: "Vistas", datos: "Datos", vista: "Vista", filtros: "Filtros" };
+const SEC_TITLES = { vistas: "Favoritos", datos: "Datos", vista: "Vista", filtros: "Filtros" };
 function describeFilter(w) {
   const f = filterOf(w), cfg = cfgOf(w), u = cfg.viewUnit ?? cfg.unit;
   if (f.op === "lt" && Number.isFinite(f.v1)) return `< ${num(f.v1)} ${u}`;
