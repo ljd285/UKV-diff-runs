@@ -9,15 +9,15 @@
   :root {
     --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#5d6670; --line:#d8dde3; --accent:#256abf;
     --surface:#f0efec; --on-accent:#fff;
-    --sec-vistas:#8250c8; --sec-datos:#256abf; --sec-vista:#2a8a5a; --sec-filtros:#c9780a;
+    --sec-vistas:#e0b100; --sec-datos:#256abf; --sec-vista:#2a8a5a; --sec-filtros:#c9780a;
   }
   :root { color-scheme:light dark; }
   /* Tema: automático (el del sistema) o forzado con data-theme="light" / "dark". El oscuro cambia solo el fondo y los paneles (azul marino);
      el contenido de los mapas (paletas, costa, ciudades y el fondo donde no se pinta) no cambia con el tema. */
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg:#0f1a2e; --card:#16243b; --ink:#e3e9f3; --muted:#9aa9c2; --line:#2a3a58; --accent:#6da7ec; --surface:#f0efec; --on-accent:#0d1b2e; --sec-vistas:#b69af0; --sec-datos:#6da7ec; --sec-vista:#5cc491; --sec-filtros:#f0a53a; }
+    :root:not([data-theme="light"]) { --bg:#0f1a2e; --card:#16243b; --ink:#e3e9f3; --muted:#9aa9c2; --line:#2a3a58; --accent:#6da7ec; --surface:#f0efec; --on-accent:#0d1b2e; --sec-vistas:#f6d24a; --sec-datos:#6da7ec; --sec-vista:#5cc491; --sec-filtros:#f0a53a; }
   }
-  :root[data-theme="dark"] { color-scheme:dark; --bg:#0f1a2e; --card:#16243b; --ink:#e3e9f3; --muted:#9aa9c2; --line:#2a3a58; --accent:#6da7ec; --surface:#f0efec; --on-accent:#0d1b2e; --sec-vistas:#b69af0; --sec-datos:#6da7ec; --sec-vista:#5cc491; --sec-filtros:#f0a53a; }
+  :root[data-theme="dark"] { color-scheme:dark; --bg:#0f1a2e; --card:#16243b; --ink:#e3e9f3; --muted:#9aa9c2; --line:#2a3a58; --accent:#6da7ec; --surface:#f0efec; --on-accent:#0d1b2e; --sec-vistas:#f6d24a; --sec-datos:#6da7ec; --sec-vista:#5cc491; --sec-filtros:#f0a53a; }
   :root[data-theme="light"] { color-scheme:light; }
   * { box-sizing:border-box; }
   body { margin:0; padding:12px 16px; background:var(--bg); color:var(--ink); font:15px/1.4 system-ui,sans-serif; }
@@ -207,7 +207,7 @@
   <div id="app" class="side">
     <aside id="controls" class="panel" aria-label="Ajustes">
       <details class="sec" data-sec="vistas">
-        <summary><span class="t">Vistas</span><span class="badge" hidden></span></summary>
+        <summary><span class="t">Favoritos</span><span class="badge" hidden></span></summary>
         <div id="views">
           <div class="vlabel">De fábrica</div><div id="builtin" class="presets"></div>
           <div class="vlabel">Mis vistas</div><div id="favs" class="presets"></div>
