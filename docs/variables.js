@@ -26,6 +26,7 @@
 //   contour           {step, major, smooth?}: isolíneas cada `step` (en la unidad de los mapas), dentro del rango fijo; cada `major`-ésima
 //                     línea es más gruesa y lleva el valor escrito; `range` = niveles solo dentro de [min, max] (por defecto, el rango de color); `smooth` = pasadas de suavizado previas (por defecto 1); `minSegs` = se descartan las líneas con menos segmentos (ruido).
 //   single            true: solo la última salida (sin salida anterior ni diferencia), como los mapas compuestos.
+//   style             (compuestos) "dark" (por defecto) o "light": fondo oscuro con nubes en grises, o fondo claro con nubes en grises más oscuras.
 //   kind "composite": mapa compuesto de varios campos (files: {low, mid, high, rain, snow, pm}); se dibuja con un código propio (app.js).
 //   static            true: no varía con la salida ni con el alcance (p. ej. el relieve). Se muestra solo en bruto,
 //                     sin comparación, y se lee siempre del alcance 0.
@@ -126,7 +127,15 @@ export const VARIABLES = {
 
   // Compuestos: mapas que mezclan varios campos en una sola imagen (se irán añadiendo más)
   comp_cloudrain: {
+    style: "dark",
     label: "Nubes, lluvia y nieve", group: "comp", kind: "composite", single: true, leads: "std",
+    files: { low: "cloud_amount_of_low_cloud", mid: "cloud_amount_of_medium_cloud", high: "cloud_amount_of_high_cloud",
+             rain: "rainfall_rate", snow: "snowfall_rate", pm: "pressure_at_mean_sea_level" },
+    unit: "mm/h", factor: 3.6e6, offset: 0, decimals: 2, range: [0, 16], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "radar", diff: "azul-rojo" },
+  },
+  comp_cloudrain_light: {
+    style: "light",
+    label: "Nubes, lluvia y nieve (fondo claro)", group: "comp", kind: "composite", single: true, leads: "std",
     files: { low: "cloud_amount_of_low_cloud", mid: "cloud_amount_of_medium_cloud", high: "cloud_amount_of_high_cloud",
              rain: "rainfall_rate", snow: "snowfall_rate", pm: "pressure_at_mean_sea_level" },
     unit: "mm/h", factor: 3.6e6, offset: 0, decimals: 2, range: [0, 16], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "radar", diff: "azul-rojo" },
