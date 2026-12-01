@@ -719,7 +719,9 @@ function drawPanel(p) {
   // Costa y fronteras marcadas: trazo oscuro y grueso sobre un halo claro, para que destaquen sobre cualquier color del mapa
   const coastPath = new Path2D();
   for (const line of coast) line.forEach(([lon, lat], k) => { const [x, y] = to(lon, lat); k ? coastPath.lineTo(x, y) : coastPath.moveTo(x, y); });
-  const lineCol = L.kind === "composite" ? "242,226,46" : ink, haloCol = L.kind === "composite" ? "0,0,0" : "255,255,255"; // el compuesto (fondo oscuro) lleva costas y fronteras amarillas
+  const lightC = L.kind === "composite" && cfg.style === "light";
+  // compuesto oscuro: costas y fronteras amarillas con halo oscuro; compuesto claro: azul pizarra con halo blanco
+  const lineCol = L.kind === "composite" ? (lightC ? "42,53,68" : "242,226,46") : ink, haloCol = L.kind === "composite" ? (lightC ? "255,255,255" : "0,0,0") : "255,255,255";
   ctx.strokeStyle = `rgba(${haloCol},0.55)`; ctx.lineWidth = 3.6 * dpr; ctx.stroke(coastPath);
   ctx.strokeStyle = `rgba(${lineCol},0.95)`; ctx.lineWidth = 1.7 * dpr; ctx.stroke(coastPath);
   if (state.borders !== "none") { // fronteras interiores, de más fina y tenue (condados) a más gruesa (naciones)
@@ -739,7 +741,8 @@ function drawPanel(p) {
     if (p.kind !== "b") drawArrows(ctx, "A", st.A, 1.6, crop, f, dpr, cssW);
   }
   const gridNote = state.gridpts ? drawGridPoints(ctx, crop, f, dpr, cssW, ring, ink) : null;
-  const cs = contourSource(), comp = cs?.comp, contourNote = (state.contours || comp) && cs ? drawContours(ctx, p, crop, f, dpr, comp ? "255,255,255" : ink, comp ? "#000000" : ring, cs) : null;
+  const cs = contourSource(), comp = cs?.comp, lightComp = comp && cfg.style === "light";
+  const contourNote = (state.contours || comp) && cs ? drawContours(ctx, p, crop, f, dpr, comp ? (lightComp ? "29,39,51" : "255,255,255") : ink, comp ? (lightComp ? "#ffffff" : "#000000") : ring, cs) : null;
   const marksNote = state.marks === "highlow" ? drawHighLow(ctx, p, crop, f, dpr, ink, ring)
     : state.marks !== "none" ? drawMarks(ctx, p, crop, f, dpr, cssW, ink, ring) : null;
   for (const [lon, lat] of CITIES) {
@@ -776,7 +779,11 @@ function compositeImage(L) {
   const { nx, ny } = L.grid, n = nx * ny, img = new ImageData(nx, ny), px = img.data, em = state.cellMask, land = state.land;
   const lutIdx = (v, [lo, hi]) => Math.round(255 * Math.log(Math.min(hi, Math.max(lo, v)) / lo) / Math.log(hi / lo)) * 4;
   const cl = a => Math.pow(Math.min(1, Math.max(0, a)), 1.35); // realza lo espeso
-  const tones = [61, 90, 117]; // gris de las nubes altas, medias y bajas
+  const light = state.cfg?.style === "light";
+  // oscuro: mar negro, tierra gris muy oscuro, nubes en grises (altas oscuras, bajas claras); claro: mar azul grisáceo, tierra crema, nubes en grises que oscurecen con el espesor
+  const baseSea = light ? [216, 227, 238] : [0, 0, 0], baseLand = light ? [241, 236, 224] : [33, 33, 33];
+  const cloudLayers = light ? [[L.high, [124, 130, 139], 0.75], [L.mid, [138, 144, 153], 0.7], [L.low, [163, 169, 177], 0.6]]
+    : [[L.high, [61, 61, 61], 1], [L.mid, [90, 90, 90], 1], [L.low, [117, 117, 117], 1]];
   const overlay = (k, v, lutArr, range, ring) => { // devuelve [r,g,b,alpha] de la precipitación en la celda, o null
     if (!(v >= 0.1)) return null;
     const t = lutIdx(v, range), al = Math.min(0.97, Math.max(0.6, 0.6 + v / 3));
@@ -788,9 +795,9 @@ function compositeImage(L) {
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
       if (em && !em[k]) continue;
-      let g = land ? (land[k] >= 0.5 ? 33 : 0) : 15; // tierra algo más clara que el mar
-      for (const [fld, tone] of [[L.high, tones[0]], [L.mid, tones[1]], [L.low, tones[2]]]) { const a = cl(fld[k]); g = g * (1 - a) + tone * a; }
-      let R = g, G = g, B = g;
+      const bc = land ? (land[k] >= 0.5 ? baseLand : baseSea) : baseSea; // tierra algo distinta del mar
+      let R = bc[0], G = bc[1], B = bc[2];
+      for (const [fld, tone, al] of cloudLayers) { const a = cl(fld[k]) * al; R = R * (1 - a) + tone[0] * a; G = G * (1 - a) + tone[1] * a; B = B * (1 - a) + tone[2] * a; }
       const o = (r * nx + i) * 4;
       const rainV = L.rain[k], snowV = L.snow[k];
       for (const [v, lutArr, range] of [[rainV, compLuts.rain, RAIN_RANGE], [snowV, compLuts.snow, SNOW_RANGE]]) {
@@ -812,20 +819,20 @@ function compositeImage(L) {
       }
     }
   };
-  ringPass(L.rain, [5, 8, 12]); ringPass(L.snow, [255, 255, 255]);
+  ringPass(L.rain, light ? [42, 53, 68] : [5, 8, 12]); ringPass(L.snow, [255, 255, 255]);
   const off = document.createElement("canvas"); off.width = nx; off.height = ny;
   off.getContext("2d").putImageData(img, 0, 0);
   return off;
 }
 
 // Valores de las isobaras en los bordes izquierdo e inferior de la vista (como en un mapa sinóptico).
-function drawEdgeLabels(ctx, cd, g, crop, f, dpr) {
+function drawEdgeLabels(ctx, cd, g, crop, f, dpr, light) {
   const data = cd.data; if (!data) return;
   const W = crop.sw * f, H = crop.sh * f;
   ctx.font = `700 ${11 * dpr}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
   const put = (txt, x, y, rot) => {
     ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(-Math.PI / 2);
-    ctx.lineWidth = 3.4 * dpr; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.strokeText(txt, 0, 0); ctx.fillStyle = "#fff"; ctx.fillText(txt, 0, 0); ctx.restore();
+    ctx.lineWidth = 3.4 * dpr; ctx.strokeStyle = light ? "rgba(255,255,255,0.9)" : "rgba(0,0,0,0.85)"; ctx.strokeText(txt, 0, 0); ctx.fillStyle = light ? "#1d2733" : "#fff"; ctx.fillText(txt, 0, 0); ctx.restore();
   };
   const last = []; const near = (v) => last.some(q => Math.abs(q - v) < 26 * dpr);
   const iL = Math.min(g.nx - 1, Math.max(0, Math.round(crop.sx + 1.5)));
@@ -905,7 +912,7 @@ function drawContours(ctx, p, crop, f, dpr, ink, ring, cs) {
     ctx.lineWidth = 3.2 * dpr; ctx.strokeStyle = ring; ctx.strokeText(txt, x, y);
     ctx.fillStyle = `rgb(${ink})`; ctx.fillText(txt, x, y);
   }
-  if (cs.comp) { drawEdgeLabels(ctx, cd, g, crop, f, dpr); return `Isobaras cada ${step} hPa`; }
+  if (cs.comp) { drawEdgeLabels(ctx, cd, g, crop, f, dpr, state.cfg.style === "light"); return `Isobaras cada ${step} hPa`; }
   return `Isolíneas${overlay ? ` de ${cfg.label}` : ""} cada ${step} ${cfg.viewUnit ?? cfg.unit}${p.kind === "diff" ? " (de la última salida)" : ""}`;
 }
 
@@ -1138,7 +1145,7 @@ function drawArrows(ctx, which, color, width, crop, f, dpr, cssW) {
   ctx.strokeStyle = color; ctx.lineWidth = width * dpr; ctx.stroke(path);
 }
 
-function compositeLegend(lg) {
+function compositeLegend(lg, cfg) {
   const bar = (stops, label, range, unit) => {
     const cv = document.createElement("canvas"); cv.width = 256; cv.height = 1;
     const id = new ImageData(256, 1), l = lut(stops);
@@ -1149,14 +1156,17 @@ function compositeLegend(lg) {
     lg.append(cv, a, b);
   };
   bar(RAIN_STOPS, "Lluvia", RAIN_RANGE, "mm/h"); bar(SNOW_STOPS, "Nieve", SNOW_RANGE, "mm/h");
-  for (const t of ["Escalas logarítmicas; solo se pinta desde 0,1 mm/h. Contorno oscuro = lluvia, blanco = nieve.", "Nubes en grises: bajas claras, medias y altas más oscuras; cielo despejado, negro. Tierra algo más clara que el mar."]) {
+  const light = cfg.style === "light";
+  for (const t of ["Escalas logarítmicas; solo se pinta desde 0,1 mm/h. Contorno oscuro = lluvia, blanco = nieve.",
+    light ? "Nubes en grises que oscurecen con el espesor (las altas, más oscuras); cielo despejado, claro. Mar azulado y tierra crema."
+          : "Nubes en grises: bajas claras, medias y altas más oscuras; cielo despejado, negro. Tierra algo más clara que el mar."]) {
     const n = document.createElement("span"); n.className = "note"; n.textContent = t; lg.append(n);
   }
 }
 function drawLegend(p, cfg, layers, img) {
   const lg = p.legend;
   lg.innerHTML = "";
-  if (layers.kind === "composite") { compositeLegend(lg); return; }
+  if (layers.kind === "composite") { compositeLegend(lg, cfg); return; }
   const left = document.createElement("span"), right = document.createElement("span");
   const bar = document.createElement("canvas"); bar.width = 256; bar.height = 1;
   const id = new ImageData(256, 1);
@@ -1557,6 +1567,7 @@ function setPlaying(v) {
 // Una vista es un trozo de URL (variable, modo, zona, isolíneas…) sin fecha, salida ni alcance: al aplicarla se conservan los actuales.
 const BUILTIN_VIEWS = [
   { name: "Nubes, lluvia y nieve", q: "v=comp_cloudrain&fr=nations" },
+  { name: "Nubes, lluvia y nieve (claro)", q: "v=comp_cloudrain_light&fr=nations" },
   { name: "Temperatura y nubosidad", q: "v=t&m=2&v2=cloud" },
   { name: "Viento y presión", q: "v=wind&c=1&ov=pmsl&mk=highlow" },
   { name: "Presión con altas y bajas", q: "v=pmsl&c=1&mk=highlow" },
