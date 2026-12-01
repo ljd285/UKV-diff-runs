@@ -224,6 +224,7 @@ const state = {
   cfg: null, layers: null, meta: null, token: 0,
   region: DEFAULT_REGION, shown: { a: true, b: false, diff: false },
   images: {}, arrowCache: new Map(), contourCache: {}, contours: false,
+  borders: "none", gridpts: false, view: null, // zoom libre: {sx, sy, sw, sh} en píxeles de la malla (null = la zona elegida)
   marks: "none", scope: "view", marksCache: {}, scopeMaskCache: null, // valores sobre el mapa y ámbito de estadísticas/marcas
   filter: { op: "none", v1: NaN, v2: NaN }, // filtro de valores: se muestran solo las celdas que cumplen
   elev: { min: NaN, max: NaN },             // filtro de altitud del terreno: [min, max) en metros
@@ -409,14 +410,88 @@ function buildPanels() {
   panels = specs.map(({ kind, ctx }) => {
     const fig = document.createElement("figure");
     fig.className = "map";
-    fig.innerHTML = '<figcaption></figcaption><canvas></canvas><i class="xh" hidden></i><div class="legend"></div>';
+    fig.innerHTML = '<figcaption></figcaption><div class="cv"><canvas></canvas><i class="xh" hidden></i>' +
+      '<div class="zoomctl"><button data-z="in" title="Acercar (+)">＋</button><button data-z="out" title="Alejar (−)">－</button><button data-z="reset" title="Volver a la zona elegida (0)">⤢</button></div></div><div class="legend"></div>';
     maps.append(fig);
     const canvas = fig.querySelector("canvas");
-    canvas.addEventListener("pointermove", e => onMove(e, canvas, kind));
-    canvas.addEventListener("pointerdown", e => onMove(e, canvas, kind)); // un toque en el móvil también muestra los valores
-    canvas.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") hideTip(); }); // con el dedo, el cuadro queda hasta el siguiente toque fuera
+    attachMapEvents(canvas, kind);
+    fig.querySelector(".zoomctl").addEventListener("click", e => {
+      const z = e.target.closest("button")?.dataset.z;
+      if (z === "in") zoomAt(1.6, 0.5, 0.5); else if (z === "out") zoomAt(1 / 1.6, 0.5, 0.5); else if (z === "reset") resetView();
+    });
     return { kind, ctx, canvas, xh: fig.querySelector(".xh"), caption: fig.querySelector("figcaption"), legend: fig.querySelector(".legend") };
   });
+}
+
+// ---------- Zoom libre ----------
+// Se acerca con Ctrl + rueda (o el pellizco del panel táctil), doble clic, los botones ＋ － o las teclas + −; se arrastra para mover
+// y ⤢ / 0 vuelve a la zona elegida. Con dedos: un dedo mueve (con zoom) o muestra valores, dos dedos acercan y mueven. Todos los mapas comparten el zoom.
+const MIN_VIEW_CELLS = 10; // el zoom máximo deja unas 10 celdas (20 km) de ancho
+function clampView(v, g) {
+  const ar = v.sw / v.sh;
+  let sw = Math.min(Math.max(v.sw, MIN_VIEW_CELLS), g.nx), sh = sw / ar;
+  if (sh > g.ny) { sh = g.ny; sw = sh * ar; }
+  return { sx: Math.min(Math.max(v.sx, 0), g.nx - sw), sy: Math.min(Math.max(v.sy, 0), g.ny - sh), sw, sh };
+}
+let viewTimer;
+function afterView() {
+  state.marksCache = {}; state.scopeMaskCache = null;
+  if (!state.layers) return;
+  drawAll();
+  clearTimeout(viewTimer); viewTimer = setTimeout(() => { drawStats(state.cfg, state.layers); }, 160); // las estadísticas, al terminar el gesto
+}
+function setView(v) { state.view = v ? clampView(v, state.layers.grid) : null; afterView(); }
+function zoomAt(factor, fx, fy, base) {
+  const c = base ?? getCrop(state.layers.grid), nw = c.sw / factor, nh = c.sh / factor;
+  setView({ sx: c.sx + fx * c.sw - fx * nw, sy: c.sy + fy * c.sh - fy * nh, sw: nw, sh: nh });
+}
+const resetView = () => { if (state.view) { state.view = null; afterView(); } else renderActive(); };
+
+function attachMapEvents(canvas, kind) {
+  const ptrs = new Map(); // dedos / ratón activos sobre este mapa
+  let gesture = null;
+  const frac = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r]; };
+  canvas.addEventListener("pointerdown", e => {
+    if (!state.layers || (e.pointerType === "mouse" && e.button !== 0)) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    canvas.setPointerCapture(e.pointerId);
+    const crop = getCrop(state.layers.grid);
+    if (ptrs.size === 1) gesture = { type: "drag", x: e.clientX, y: e.clientY, crop, moved: false };
+    else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; gesture = { type: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, crop }; }
+    onMove(e, canvas, kind); // un toque o clic muestra también los valores
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (!state.layers) return;
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const r = canvas.getBoundingClientRect();
+    if (gesture?.type === "pinch" && ptrs.size >= 2) {
+      const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const c = gesture.crop, f = d / gesture.d0, nw = c.sw / f, nh = c.sh / f;
+      const fx = (gesture.mx - r.left) / r.width, fy = (gesture.my - r.top) / r.height; // el punto bajo los dedos se mantiene bajo los dedos
+      setView({ sx: c.sx + fx * c.sw - ((mx - r.left) / r.width) * nw, sy: c.sy + fy * c.sh - ((my - r.top) / r.height) * nh, sw: nw, sh: nh });
+      hideTip(); return;
+    }
+    if (gesture?.type === "drag" && ptrs.size === 1) {
+      const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
+      // con el dedo solo se mueve el mapa si ya tiene zoom (si no, el dedo muestra los valores y la página se desplaza en vertical)
+      if ((e.pointerType !== "touch" || state.view) && (gesture.moved || Math.hypot(dx, dy) > 5)) {
+        gesture.moved = true; canvas.classList.add("grabbing");
+        const c = gesture.crop;
+        setView({ sx: c.sx - dx / r.width * c.sw, sy: c.sy - dy / r.height * c.sh, sw: c.sw, sh: c.sh });
+        hideTip(); return;
+      }
+    }
+    onMove(e, canvas, kind);
+  });
+  const end = e => { ptrs.delete(e.pointerId); canvas.classList.remove("grabbing"); if (ptrs.size === 0) gesture = null; else if (ptrs.size === 1) { const [p] = [...ptrs.values()]; gesture = { type: "drag", x: p.x, y: p.y, crop: getCrop(state.layers.grid), moved: true }; } };
+  canvas.addEventListener("pointerup", end); canvas.addEventListener("pointercancel", end);
+  canvas.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") hideTip(); }); // con el dedo, el cuadro queda hasta el siguiente toque fuera
+  canvas.addEventListener("dblclick", e => { if (!state.layers) return; const [fx, fy] = frac(e); zoomAt(2, fx, fy); });
+  canvas.addEventListener("wheel", e => { // Ctrl + rueda (también el pellizco del panel táctil); sin Ctrl la página se desplaza
+    if (!state.layers || !e.ctrlKey) return;
+    e.preventDefault();
+    const [fx, fy] = frac(e); zoomAt(Math.exp(-e.deltaY * 0.005), fx, fy);
+  }, { passive: false });
 }
 
 // Imagen (a resolución de malla) de cada mapa; se recorta y escala al dibujar, así el zoom no recalcula nada.
@@ -463,7 +538,8 @@ const toImagePx = (g, lon, lat) => {
 };
 
 // Recorte (en píxeles de la imagen) de la zona elegida.
-function getCrop(g, regionId = state.region) {
+function getCrop(g, regionId = state.region, useView = true) {
+  if (useView && regionId === state.region && state.view) return { ...state.view }; // zoom libre
   const reg = REGIONS[regionId];
   if (!reg.box) return { sx: 0, sy: 0, sw: g.nx, sh: g.ny };
   const [w, s, e, n] = reg.box;
@@ -527,6 +603,7 @@ function rebuildCellMask() {
 
 // La costa se carga antes de dibujar nada, para que drawPanel sea síncrono (sin carreras al redimensionar).
 const coast = await (await fetch("coast.json")).json();
+const borders = await (await fetch("borders.json")).json(); // fronteras interiores (scripts/build-borders.mjs): naciones, regiones de Inglaterra, condados
 const ukRings = await (await fetch("uk.json")).json(); // contorno del Reino Unido (scripts/build-uk.mjs) para el ámbito «Solo Reino Unido»
 
 function drawAll() {
@@ -547,6 +624,9 @@ function syncUrl() {
   if (needsB() && $("offset").value !== "12") q.set("o", $("offset").value);
   if (!state.dual) { const p = (state.shown.a ? "a" : "") + (state.shown.b ? "b" : "") + (state.shown.diff ? "d" : ""); if (p !== "a") q.set("p", p); }
   if (state.region !== DEFAULT_REGION) q.set("z", state.region);
+  if (state.view) q.set("zb", [state.view.sx, state.view.sy, state.view.sw, state.view.sh].map(v => Math.round(v * 10) / 10).join(","));
+  if (state.gridpts) q.set("gp", "1");
+  if (state.borders !== "none") q.set("fr", state.borders);
   if (state.contours) { q.set("c", "1"); if (state.ovKey !== "same") q.set("ov", state.ovKey); }
   if (state.marks !== "none") q.set("mk", state.marks);
   if (state.scope !== "view") q.set("sc", state.scope);
@@ -577,7 +657,10 @@ function activeItems() {
     const names = ["última salida", state.shown.b && "salida anterior", state.shown.diff && "diferencia"].filter(Boolean);
     add("vista", `mapas: ${names.join(" + ")}`, () => { for (const k of ["b", "diff"]) if (state.shown[k]) document.querySelector(`#panels button[data-k="${k}"]`).click(); });
   }
+  if (state.view) add("vista", "zoom libre", () => resetView());
+  if (state.gridpts) add("vista", "puntos de rejilla", () => document.querySelector('#gridptsw button[data-g="0"]').click());
   if (state.region !== DEFAULT_REGION) add("vista", `zona: ${REGIONS[state.region].label}`, () => fire("region", DEFAULT_REGION));
+  if (state.borders !== "none") add("vista", `fronteras: ${optText("borders")}`, () => fire("borders", "none"));
   if (state.contours) add("vista", state.ovKey === "same" ? "isolíneas" : `isolíneas de ${VARIABLES[state.ovKey].label.toLowerCase()}`, () => document.querySelector('#contoursw button[data-c="0"]').click());
   if (state.marks !== "none") add("vista", `valores: ${optText("marks")}`, () => fire("marks", "none"));
   if (state.scope !== "view") add("vista", `ámbito: ${SCOPES[state.scope].toLowerCase()}`, () => fire("scope", "view"));
@@ -590,8 +673,10 @@ function activeItems() {
   if (a || b) add("filtros", a && b ? `terreno ${min}–${max} m` : a ? `terreno ≥ ${min} m` : `terreno < ${max} m`, () => { state.elev = { min: NaN, max: NaN }; applyElev(); });
   return it;
 }
+let urlTimer;
 function renderActive() {
-  syncUrl();
+  $("maps").classList.toggle("zoomed", !!state.view); // con zoom, un dedo mueve el mapa en vez de desplazar la página
+  clearTimeout(urlTimer); urlTimer = setTimeout(syncUrl, 200); // sin saturar el historial mientras se arrastra o se acerca
   activeList = activeItems();
   const box = $("active");
   box.hidden = activeList.length === 0;
@@ -610,7 +695,7 @@ function drawPanel(p) {
   const L = state.layers;
   if (!L || (p.kind !== "a" && !L.b)) return; // la salida anterior aún se está descargando
   const img = getImage(p.kind), crop = getCrop(L.grid), cfg = state.cfg;
-  const cssW = p.canvas.clientWidth || 320, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cssW = p.exportCssW ?? (p.canvas.clientWidth || 320), dpr = p.exportDpr ?? Math.min(window.devicePixelRatio || 1, 2); // al exportar: tamaño fijo y más resolución
   const W = Math.round(cssW * dpr), H = Math.round(W * crop.sh / crop.sw);
   p.canvas.style.aspectRatio = `${crop.sw} / ${crop.sh}`;
   $("maps").style.setProperty("--ar", crop.sw / crop.sh); // el CSS limita el ancho para que el mapa no pase de --mapH de alto
@@ -629,11 +714,23 @@ function drawPanel(p) {
   for (const line of coast) line.forEach(([lon, lat], k) => { const [x, y] = to(lon, lat); k ? coastPath.lineTo(x, y) : coastPath.moveTo(x, y); });
   ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 3.6 * dpr; ctx.stroke(coastPath);
   ctx.strokeStyle = `rgba(${ink},0.9)`; ctx.lineWidth = 1.7 * dpr; ctx.stroke(coastPath);
+  if (state.borders !== "none") { // fronteras interiores, de más fina y tenue (condados) a más gruesa (naciones)
+    const layer = (lines, width, alpha, dash) => {
+      const path = new Path2D();
+      for (const line of lines) line.forEach(([lon, lat], k) => { const [x, y] = to(lon, lat); k ? path.lineTo(x, y) : path.moveTo(x, y); });
+      ctx.setLineDash(dash.map(d => d * dpr)); ctx.strokeStyle = `rgba(255,255,255,${alpha * 0.55})`; ctx.lineWidth = (width + 1.6) * dpr; ctx.stroke(path);
+      ctx.strokeStyle = `rgba(${ink},${alpha})`; ctx.lineWidth = width * dpr; ctx.stroke(path); ctx.setLineDash([]);
+    };
+    if (state.borders === "counties") layer(borders.condados, 0.8, 0.5, []);
+    if (state.borders === "regions" || state.borders === "counties") layer(borders.regiones, 1.2, 0.7, [5, 3]);
+    layer(borders.naciones, 1.9, 0.9, []);
+  }
   if (L.wind) {
     const st = arrowStyle();
     if (p.kind !== "a" && L.rawB) drawArrows(ctx, "B", st.B, 1.8, crop, f, dpr, cssW);
     if (p.kind !== "b") drawArrows(ctx, "A", st.A, 1.6, crop, f, dpr, cssW);
   }
+  const gridNote = state.gridpts ? drawGridPoints(ctx, crop, f, dpr, cssW, ring, ink) : null;
   const cs = contourSource(), contourNote = state.contours && cs ? drawContours(ctx, p, crop, f, dpr, ink, ring, cs) : null;
   const marksNote = state.marks === "highlow" ? drawHighLow(ctx, p, crop, f, dpr, ink, ring)
     : state.marks !== "none" ? drawMarks(ctx, p, crop, f, dpr, cssW, ink, ring) : null;
@@ -656,7 +753,7 @@ function drawPanel(p) {
     // línea reservada aunque no haya filtro: así activarlo o quitarlo no desplaza los mapas
     `<span class="flt">${flt ? `solo: ${flt}` : ""}</span>`;
   drawLegend(p, cfg, L, img);
-  for (const t of [contourNote, marksNote]) if (t) { const n = document.createElement("span"); n.className = "note"; n.textContent = t; p.legend.append(n); }
+  for (const t of [gridNote, contourNote, marksNote]) if (t) { const n = document.createElement("span"); n.className = "note"; n.textContent = t; p.legend.append(n); }
 }
 
 // De dónde salen las isolíneas: de otra variable (state.ov) o de la propia del mapa; null si no tiene equidistancia definida.
@@ -719,7 +816,8 @@ function drawContours(ctx, p, crop, f, dpr, ink, ring, cs) {
 
 // ---------- Ámbito (estadísticas y marcas) ----------
 const SCOPES = { view: "Zona visible", uk: "Reino Unido e Irlanda", ukonly: "Solo Reino Unido (fronteras)", grid: "Dominio completo del modelo" };
-const scopeLabel = () => state.scope === "view" ? `zona visible (${REGIONS[state.region].label})` : SCOPES[state.scope];
+const viewKey = () => state.view ? [state.view.sx, state.view.sy, state.view.sw, state.view.sh].map(v => Math.round(v * 10) / 10).join(",") : "";
+const scopeLabel = () => state.scope === "view" ? `zona visible (${state.view ? "zoom libre" : REGIONS[state.region].label})` : SCOPES[state.scope];
 // Máscara 0/1 de las celdas del ámbito (null = todo el dominio) y su nº de celdas.
 // El contorno del Reino Unido se rasteriza sobre la malla (un lienzo del tamaño de la malla): una celda es del UK si el contorno cubre más de la mitad.
 function ukOutlineMask(g) {
@@ -740,12 +838,13 @@ function ukOutlineMask(g) {
 
 function scopeMask() {
   const g = state.layers.grid, regionId = state.scope === "view" ? state.region : state.scope === "uk" ? "uk" : "grid";
-  const key = (state.scope === "ukonly" ? "ukonly" : regionId) + "|" + g.nx;
+  const zoomed = state.scope === "view" && !!state.view;
+  const key = (state.scope === "ukonly" ? "ukonly" : regionId) + "|" + g.nx + (zoomed ? "|" + viewKey() : "");
   if (state.scopeMaskCache?.key === key) return state.scopeMaskCache;
   if (state.scope === "ukonly") return (state.scopeMaskCache = { key, ...ukOutlineMask(g) });
   let mask = null, count = g.nx * g.ny;
-  if (REGIONS[regionId].box) {
-    const c = getCrop(g, regionId);
+  if (REGIONS[regionId].box || zoomed) {
+    const c = getCrop(g, regionId, state.scope === "view");
     mask = new Uint8Array(g.nx * g.ny); count = 0;
     for (let j = 0; j < g.ny; j++) {
       const y = g.ny - 1 - j + 0.5;
@@ -821,7 +920,7 @@ function drawMarks(ctx, p, crop, f, dpr, cssW, ink, ring) {
   }
   // máximo y mínimo (1 de cada) o picos (8 con el filtro «mayor que» / «menor que», 5 de cada con otro): se calculan una vez
   const ft = state.filter.op, extremes = state.marks === "extremes";
-  const key = [kind, state.marks, state.scope, state.scope === "view" ? state.region : "", filterText(), elevText(), state.surface].join("|");
+  const key = [kind, state.marks, state.scope, state.scope === "view" ? state.region + viewKey() : "", filterText(), elevText(), state.surface].join("|");
   if (!state.marksCache[key]) {
     const n = extremes ? 1 : ft === "gt" || ft === "lt" ? 8 : 5, R = extremes ? 0 : 25, peaks = [];
     if (extremes || ft !== "lt") peaks.push(...findPeaks(vals, ok, g, n, 1, R));
@@ -894,6 +993,22 @@ function drawHighLow(ctx, p, crop, f, dpr, ink, ring) {
     ctx.fillStyle = `rgb(${ink})`; ctx.fillText(vals[e.j * g.nx + e.i].toFixed(0), x, y + 17 * dpr);
   }
   return `A / B: altas y bajas de presión (extremos locales del campo suavizado, ≥ 2 hPa sobre su entorno de ~180 km), en ${pm.cfg.unit}`;
+}
+
+// Puntos de la malla (centros de celda, cada 2 km): solo se dibujan si hay sitio (≥ 6 px por celda); si no, la leyenda pide más zoom.
+function drawGridPoints(ctx, crop, f, dpr, cssW, ring, ink) {
+  const cellCss = cssW / crop.sw;
+  if (cellCss < 6) return "Puntos de rejilla: acerca el zoom (≥ 6 px por celda) para verlos";
+  const g = state.layers.grid, r = Math.min(2.2, Math.max(1.2, cellCss / 6)) * dpr;
+  ctx.fillStyle = `rgba(${ink},0.75)`; ctx.strokeStyle = ring; ctx.lineWidth = 0.8 * dpr;
+  for (let rr = Math.ceil(crop.sy - 0.5); rr < crop.sy + crop.sh - 0.5; rr++) {
+    for (let i = Math.ceil(crop.sx - 0.5); i < crop.sx + crop.sw - 0.5; i++) {
+      if (i < 0 || rr < 0 || i >= g.nx || rr >= g.ny) continue;
+      const x = (i + 0.5 - crop.sx) * f, y = (rr + 0.5 - crop.sy) * f;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+    }
+  }
+  return "Puntos de rejilla: un punto por celda del modelo (2 km)";
 }
 
 function drawArrows(ctx, which, color, width, crop, f, dpr, cssW) {
@@ -1351,12 +1466,96 @@ function initViews() {
   });
 }
 
+// ---------- Exportar PNG / PDF ----------
+// Se vuelve a dibujar cada mapa en un lienzo grande (1200 px de ancho) y se compone una imagen con la cabecera de cada mapa
+// (variable, salida, alcance, filtros), el mapa, su leyenda y sus notas. El PDF es una página con esa imagen (JPEG) escrita a mano.
+function wrapText(ctx, text, maxW) {
+  const lines = []; let cur = "";
+  for (const w of text.split(/\s+/)) { const t = cur ? cur + " " + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function composeExport() {
+  const W = 1200, CSS_W = 480, DPR = W / CSS_W, M = 48, GAP = 48, FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
+  const cols = panels.map(p => {
+    const tmp = { kind: p.kind, ctx: p.ctx, canvas: document.createElement("canvas"), xh: {}, caption: document.createElement("div"), legend: document.createElement("div"), exportCssW: CSS_W, exportDpr: DPR };
+    withCtx(p.ctx, () => drawPanel(tmp));
+    const t = sel => tmp.caption.querySelector(sel)?.textContent?.trim() ?? "";
+    const lg = [...tmp.legend.children];
+    return { map: tmp.canvas, vt: t(".vt"), kd: t(".kd"), run: t(".run"), fc: t(".fc"), flt: t(".flt"),
+      bar: lg.find(x => x.tagName === "CANVAS"), left: lg.find(x => x.tagName === "SPAN" && !x.className)?.textContent ?? "", right: lg.find(x => x.className === "r")?.textContent ?? "",
+      notes: lg.filter(x => x.className === "note").map(x => x.textContent) };
+  });
+  const probe = document.createElement("canvas").getContext("2d"); probe.font = `22px ${FONT}`;
+  const colH = cols.map(c => 150 + c.map.height + 24 + 40 + c.notes.reduce((h, n) => h + wrapText(probe, n, W).length * 30, 0));
+  const H = M + Math.max(...colH) + 70, TW = M * 2 + cols.length * W + (cols.length - 1) * GAP;
+  const cv = document.createElement("canvas"); cv.width = TW; cv.height = H;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, TW, H); g.textBaseline = "alphabetic";
+  cols.forEach((c, n) => {
+    const x0 = M + n * (W + GAP); let y = M;
+    g.fillStyle = "#1b1f24"; g.font = `700 44px ${FONT}`; g.fillText(c.vt, x0, y + 40);
+    if (c.kd) { const tx = x0 + g.measureText(c.vt).width + 18; g.font = `600 22px ${FONT}`; const w = g.measureText(c.kd).width + 26;
+      g.fillStyle = "#dbe5f3"; g.beginPath(); g.roundRect(tx, y + 12, w, 36, 18); g.fill(); g.fillStyle = "#1b1f24"; g.fillText(c.kd, tx + 13, y + 38); }
+    g.font = `26px ${FONT}`; g.fillStyle = "#5d6670"; g.fillText(c.run, x0, y + 78);
+    g.fillStyle = "#1b1f24"; g.fillText(c.fc, x0, y + 110);
+    g.fillStyle = "#256abf"; g.fillText(c.flt, x0, y + 142);
+    y += 150; g.fillStyle = "#f0efec"; g.fillRect(x0, y, W, c.map.height); g.drawImage(c.map, x0, y); // el fondo del mapa, como en pantalla y += c.map.height + 12;
+    g.imageSmoothingEnabled = false; g.drawImage(c.bar, x0, y, W, 20); g.imageSmoothingEnabled = true; g.strokeStyle = "#c9ced6"; g.lineWidth = 1; g.strokeRect(x0 + 0.5, y + 0.5, W - 1, 19);
+    y += 20 + 30; g.font = `22px ${FONT}`; g.fillStyle = "#5d6670"; g.textAlign = "left"; g.fillText(c.left, x0, y); g.textAlign = "right"; g.fillText(c.right, x0 + W, y); g.textAlign = "left";
+    for (const note of c.notes) for (const line of wrapText(g, note, W)) { y += 30; g.fillText(line, x0, y); }
+  });
+  g.font = `20px ${FONT}`; g.fillStyle = "#5d6670"; g.textAlign = "left";
+  g.fillText(`Visor de datos UKV · Datos: Met Office, modelo UKV 2 km (CC BY-SA 4.0), sin garantía · Generado ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`, M, H - 28);
+  return cv;
+}
+const exportName = ext => {
+  const c = readControls(), v = $("variable").value + (state.dual ? "-" + $("variable2").value : "");
+  return `ukv_${v}_${$("date").value.replaceAll("-", "")}_${$("run").value}Z_+${c.lead ?? 0}h.${ext}`;
+};
+function download(blob, name) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+// PDF mínimo de una página con una imagen JPEG: catálogo, páginas, página, contenido e imagen (DCTDecode).
+function jpegToPdf(jpeg, iw, ih) {
+  const land = iw >= ih, PW = land ? 842 : 595, PH = land ? 595 : 842, MG = 20, sc = Math.min((PW - 2 * MG) / iw, (PH - 2 * MG) / ih), w = iw * sc, h = ih * sc, x = (PW - w) / 2, y = (PH - h) / 2;
+  const enc = new TextEncoder(), parts = [], offs = [];
+  let len = 0; const push = d => { const b = typeof d === "string" ? enc.encode(d) : d; parts.push(b); len += b.length; };
+  push("%PDF-1.4\n");
+  const obj = (n, body) => { offs[n] = len; push(`${n} 0 obj\n`); body(); push("\nendobj\n"); };
+  obj(1, () => push("<< /Type /Catalog /Pages 2 0 R >>"));
+  obj(2, () => push("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"));
+  obj(3, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>`));
+  const content = `q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im0 Do Q`;
+  obj(4, () => push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`));
+  obj(5, () => { push(`<< /Type /XObject /Subtype /Image /Width ${iw} /Height ${ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`); push(jpeg); push("\nendstream"); });
+  const xref = len; push("xref\n0 6\n0000000000 65535 f \n");
+  for (let n = 1; n <= 5; n++) push(String(offs[n]).padStart(10, "0") + " 00000 n \n");
+  push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(parts, { type: "application/pdf" });
+}
+async function exportMaps(format) {
+  if (!state.layers || !panels.length) { setStatus("No hay mapas que exportar todavía."); return; }
+  const btn = $(format === "png" ? "pngBtn" : "pdfBtn"), old = btn.textContent; btn.textContent = "…"; btn.disabled = true;
+  await new Promise(r => setTimeout(r, 30)); // deja pintar el aviso antes del trabajo pesado
+  try {
+    const cv = composeExport();
+    if (format === "png") download(await new Promise(r => cv.toBlob(r, "image/png")), exportName("png"));
+    else {
+      const jpeg = new Uint8Array(await (await new Promise(r => cv.toBlob(r, "image/jpeg", 0.92))).arrayBuffer());
+      download(jpegToPdf(jpeg, cv.width, cv.height), exportName("pdf"));
+    }
+  } catch (e) { setStatus("No se pudo exportar: " + e.message); }
+  finally { btn.textContent = old; btn.disabled = false; }
+}
+
 // ---------- Atajos de teclado ----------
 const SHORTCUTS = [
   ["← →", "Alcance anterior / siguiente"], ["Mayús + ← →", "Saltar 24 h"], ["Inicio / Fin", "Primer / último alcance"],
   ["Espacio", "Reproducir / pausar los fotogramas"], ["[  ]", "Variable anterior / siguiente"],
   ["P", "Mostrar / ocultar el panel de ajustes"], ["1  2", "Una / dos variables"], ["B  D", "Salida anterior / diferencia (modo de una variable)"],
-  ["I", "Isolíneas sí / no"], ["T", "Tema: auto → claro → oscuro"], ["V", "Valores en el mapa: siguiente opción"], ["R", "Restablecer todos los ajustes"], ["?", "Esta ayuda"],
+  ["I", "Isolíneas sí / no"], ["+  −  0", "Acercar / alejar / volver a la zona (también Ctrl + rueda, doble clic y arrastrar)"], ["T", "Tema: auto → claro → oscuro"], ["V", "Valores en el mapa: siguiente opción"], ["R", "Restablecer todos los ajustes"], ["?", "Esta ayuda"],
 ];
 function initShortcuts() {
   $("helpList").innerHTML = SHORTCUTS.map(([k, d]) => `<dt>${k.split("  ").map(x => `<kbd>${x}</kbd>`).join(" ")}</dt><dd>${d}</dd>`).join("");
@@ -1385,6 +1584,9 @@ function initShortcuts() {
     else if ((key === "d" || key === "D") && !state.dual) click('#panels button[data-k="diff"]');
     else if (key === "i" || key === "I") click(`#contoursw button[data-c="${state.contours ? 0 : 1}"]`);
     else if (key === "v" || key === "V") cycle("marks", 1);
+    else if (key === "+" || key === "=") { if (state.layers) zoomAt(1.6, 0.5, 0.5); }
+    else if (key === "-" || key === "_") { if (state.layers) zoomAt(1 / 1.6, 0.5, 0.5); }
+    else if (key === "0") resetView();
     else if (key === "t" || key === "T") cycleTheme();
     else if (key === "r" || key === "R") for (const x of activeList.slice()) x.reset();
     else if (key === "?") $("help").showModal();
@@ -1475,6 +1677,7 @@ function init() {
   $("play").onclick = () => setPlaying(!playing);
   initShortcuts();
   initViews();
+  $("pngBtn").onclick = () => exportMaps("png"); $("pdfBtn").onclick = () => exportMaps("pdf");
   document.addEventListener("pointerdown", e => { if (!e.target.closest("#maps canvas")) hideTip(); }); // un toque fuera de los mapas oculta el cuadro de valores
   // Tras elegir una opción, el selector suelta el foco: así las flechas y demás atajos siguen funcionando sin hacer clic fuera
   for (const el of document.querySelectorAll("#controls select, #date")) el.addEventListener("change", () => el.blur());
@@ -1489,8 +1692,15 @@ function init() {
     if (state.ovKey !== "same") { refreshLeads(currentLead()); update(); } // isolíneas de otra variable: hay que cargar sus datos
     else drawAll();
   });
+  $("gridptsw").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    state.gridpts = b.dataset.g === "1";
+    $("gridptsw").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", (x.dataset.g === "1") === state.gridpts));
+    if (state.layers) drawAll();
+  });
+  $("borders").addEventListener("input", () => { state.borders = $("borders").value; if (state.layers) drawAll(); });
   $("ovvar").addEventListener("input", () => { state.ovKey = $("ovvar").value; refreshLeads(currentLead()); syncControls(); update(); });
-  $("region").addEventListener("input", () => { state.region = $("region").value; state.marksCache = {}; drawAll(); if (state.layers) drawStats(state.cfg, state.layers); }); // «zona visible» cambia el ámbito
+  $("region").addEventListener("input", () => { state.region = $("region").value; state.view = null; state.scopeMaskCache = null; state.marksCache = {}; drawAll(); if (state.layers) drawStats(state.cfg, state.layers); }); // «zona visible» cambia el ámbito
   for (const [id, key] of [["marks", "marks"], ["scope", "scope"]]) {
     try { const v = localStorage.getItem("ukv." + key); if (v && [...$(id).options].some(o => o.value === v)) { $(id).value = v; state[key] = v; } } catch { /* sin almacenamiento */ }
     $(id).addEventListener("input", () => {
@@ -1535,6 +1745,10 @@ function init() {
       $("panels").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", !!state.shown[x.dataset.k]));
     }
     sel("region", q.get("z"), DEFAULT_REGION); state.region = $("region").value;
+    const zb = (q.get("zb") ?? "").split(",").map(Number);
+    state.view = zb.length === 4 && zb.every(Number.isFinite) && zb[2] > 0 && zb[3] > 0 ? { sx: zb[0], sy: zb[1], sw: zb[2], sh: zb[3] } : null; // (se ajusta a la malla al dibujar)
+    state.gridpts = q.get("gp") === "1"; $("gridptsw").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.g === "1") === state.gridpts));
+    sel("borders", q.get("fr"), "none"); state.borders = $("borders").value;
     state.contours = q.get("c") === "1"; syncContours2();
     sel("ovvar", q.get("ov"), "same"); state.ovKey = $("ovvar").value;
     sel("marks", q.get("mk"), "none"); state.marks = $("marks").value;
