@@ -136,6 +136,11 @@
   #helpList { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:0 0 10px; font-size:.88rem; }
   #helpList dt { white-space:nowrap; } #helpList dd { margin:0; color:var(--muted); }
   kbd { border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 6px; font:inherit; font-size:.8rem; background:var(--bg); }
+  .cv { position:relative; }
+  .zoomctl { position:absolute; top:6px; right:6px; display:flex; flex-direction:column; gap:4px; opacity:.85; }
+  .zoomctl button { min-width:30px; min-height:30px; padding:0; line-height:1; background:var(--card); box-shadow:0 1px 4px #0004; }
+  figure.map canvas { cursor:grab; } figure.map canvas.grabbing { cursor:grabbing; }
+  #maps.zoomed canvas { touch-action:none; }
   figure.map canvas { touch-action:pan-y; } /* en el móvil, arrastrar en vertical desplaza la página y en horizontal muestra los valores */
   @media (pointer:coarse) {
     select, input, button { min-height:38px; }
@@ -187,7 +192,9 @@
       <h1>Visor de datos UKV</h1>
       <p class="sub">Salidas del modelo Met Office UKV 2 km (datos abiertos en AWS). Muestra los datos de una salida y, si quieres, los compara con una salida anterior para la misma hora de validez.</p>
     </div>
-    <div class="layoutsw"><button id="shareBtn" title="Copia un enlace con la variable, la fecha, el alcance, la zona y los ajustes actuales">🔗 Copiar enlace</button>
+    <div class="layoutsw"><button id="pngBtn" title="Descarga los mapas que ves (con cabecera y leyenda) como imagen PNG">⬇ PNG</button>
+      <button id="pdfBtn" title="Descarga los mapas que ves (con cabecera y leyenda) como PDF">⬇ PDF</button>
+      <button id="shareBtn" title="Copia un enlace con la variable, la fecha, el alcance, la zona y los ajustes actuales">🔗 Copiar enlace</button>
       <button id="helpBtn" title="Atajos de teclado (?)">⌨ Atajos</button>
       Tema
       <span class="seg" id="themesw" role="group" aria-label="Tema de color">
@@ -266,6 +273,20 @@
         </label>
         <label>Zona
           <select id="region"></select>
+        </label>
+        <label>Puntos de rejilla
+          <span class="seg" id="gridptsw" role="group" aria-label="Puntos de rejilla">
+            <button data-g="0" aria-pressed="true">No</button>
+            <button data-g="1" aria-pressed="false">Sí</button>
+          </span>
+        </label>
+        <label>Fronteras interiores
+          <select id="borders">
+            <option value="none">Ninguna</option>
+            <option value="nations">Naciones</option>
+            <option value="regions">Naciones y regiones de Inglaterra</option>
+            <option value="counties">Todas (con condados y autoridades)</option>
+          </select>
         </label>
         <label>Isolíneas
           <span class="seg" id="contoursw" role="group" aria-label="Isolíneas">
