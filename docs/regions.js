@@ -8,6 +8,7 @@ export const REGION_GROUPS = [
     label: "Reino Unido",
     regions: [
       { id: "uk", label: "Reino Unido e Irlanda", box: [-10.8, 49.7, 2.2, 61.0] },
+      { id: "uk-sq", label: "Reino Unido e Irlanda (formato cuadrado)", box: [-12.0, 49.4, 4.2, 60.4] },
       { id: "grid", label: "Dominio completo del modelo", box: null },
     ],
   },

@@ -1,6 +1,6 @@
 import h5wasm from "./vendor/h5wasm/hdf5_hl.js";
 import { makeLaea, makeLaeaInverse, makeConvergence } from "./laea.js";
-import { GROUPS, VARIABLES, DEFAULT_VARIABLE, validLeads, ARROWS, WIND_DIR_REFERENCE } from "./variables.js";
+import { GROUPS, VARIABLES, DEFAULT_VARIABLE, validLeads, leadExists, MAX_LEAD, ARROWS, WIND_DIR_REFERENCE } from "./variables.js";
 import { REGION_GROUPS, REGIONS, DEFAULT_REGION } from "./regions.js";
 import { SEQUENTIAL, DIVERGING } from "./palettes.js";
 import { smoothField, contourLevels, buildContours } from "./contours.js";
@@ -239,10 +239,17 @@ const state = {
   // `withCtx` lo intercambia con los campos de `state` mientras se dibuja, así el resto del código no cambia.
   pm: null, // presión para las altas y bajas: {cfg, layers, cache}
   ovKey: "same", ov: null, // isolíneas de otra variable (ovKey) y sus datos ({cfg, layers, contourCache})
+  mosaic: 0, tiles: [], // mosaico (solo compuestos): 0 = no; 1–3 = qué mosaico de 6 recuadros; tiles = contextos de los recuadros 2 a 6
   dual: false, savedShown: null,
   sec: { cfg: null, layers: null, meta: null, filter: { op: "none", v1: NaN, v2: NaN }, images: {}, arrowCache: new Map(),
          contourCache: {}, marksCache: {}, shown: { a: true, b: false, diff: false } },
 };
+const newCtx = () => ({ cfg: null, layers: null, meta: null, filter: { op: "none", v1: NaN, v2: NaN }, images: {}, arrowCache: new Map(),
+  contourCache: {}, marksCache: {}, shown: { a: true, b: false, diff: false } });
+state.tiles = Array.from({ length: 5 }, newCtx);
+const MOSAIC_N = 6, MOSAIC_STEP = 3, MOSAIC_SPAN = MOSAIC_N * MOSAIC_STEP; // 6 recuadros cada 3 h; el mosaico siguiente empieza 3 h después del último (+18 h)
+const mosaicOn = () => state.mosaic > 0 && VARIABLES[$("variable").value].kind === "composite" && !state.dual;
+const mosaicLeads = (start, n = state.mosaic) => Array.from({ length: MOSAIC_N }, (_, i) => start + MOSAIC_SPAN * (n - 1) + MOSAIC_STEP * i);
 const CTX_KEYS = ["cfg", "layers", "meta", "filter", "images", "arrowCache", "contourCache", "marksCache", "shown"];
 function withCtx(ctx, fn) {
   if (!ctx) return fn();
@@ -272,6 +279,8 @@ const syncControls = () => {
   for (const b of $("panels").querySelectorAll("button")) b.disabled = (st || noCompare()) && b.dataset.k !== "a"; // sin comparación
   $("panels").closest("label").hidden = state.dual; // con dos variables solo se ve la última salida de cada una
   $("var2row").hidden = $("filterRow2").hidden = !state.dual;
+  const canMosaic = VARIABLES[$("variable").value].kind === "composite" && !state.dual;
+  $("mosaicsw").querySelectorAll("button").forEach(b => { b.disabled = !canMosaic && b.dataset.s !== "0"; b.setAttribute("aria-pressed", Number(b.dataset.s) === (canMosaic ? state.mosaic : 0)); });
   $("varlabel").textContent = state.dual ? "Variable del mapa 1" : "Variable";
   $("fltlabel").textContent = state.dual ? "Filtro de valores del mapa 1" : "Filtro de valores";
 };
@@ -296,6 +305,7 @@ function refreshLeads(wanted) {
   const cfgs = [VARIABLES[$("variable").value], ...(state.dual ? [VARIABLES[$("variable2").value]] : []), ...(ov ? [ov] : []), ...(pc ? [pc] : [])];
   const varying = cfgs.filter(c => !c.static);
   leads = varying.length ? varying.map(c => validLeads(c, off, ch, step)).reduce((a, b) => a.filter(h => b.includes(h))) : [0];
+  if (mosaicOn()) { const cf = VARIABLES[$("variable").value]; leads = leads.filter(h => mosaicLeads(h).every(l => l <= MAX_LEAD && leadExists(cf, l))); } // todos los recuadros deben existir
   wanted ??= DEFAULT_LEAD;
   $("lead").max = Math.max(0, leads.length - 1);
   let best = 0; // conserva el alcance pedido o el más cercano que exista
@@ -352,6 +362,8 @@ async function update() {
   const c = readControls();
   const token = ++state.token;
   if (c.lead === undefined) { setStatus("No hay alcances comunes para ese desfase y esos fotogramas."); return; }
+  if (mosaicOn()) return updateMosaic(c, token);
+  $("mosaicHead").hidden = $("mosaicLegend").hidden = true;
   const dual = state.dual, cfg2 = dual ? VARIABLES[$("variable2").value] : null;
   $("leadLabel").textContent = isStatic() ? "no aplica" : fcText(c.tA, c.lead);
   $("info").innerHTML = dual
@@ -404,13 +416,66 @@ async function update() {
   }
 }
 
+// ---------- Mosaico: 6 recuadros cada 3 h ----------
+// Mosaico 1 = alcance del deslizador y los 5 siguientes (cada 3 h); el 2 empieza 3 h después de que acabe el 1 (+18 h), y el 3, igual (+36 h).
+// Cada recuadro tiene su propio contexto (como el segundo mapa del modo de dos variables); el primero usa el principal.
+const tileLabel = t => `${pad(new Date(t).getUTCHours())}Z ${WEEKDAYS[new Date(t).getUTCDay()].slice(0, 3)}`;
+async function updateMosaic(c, token) {
+  const tl = mosaicLeads(c.lead), cfg = c.cfg;
+  $("leadLabel").textContent = `Mosaico ${state.mosaic}/3 · +${tl[0]}h → +${tl[MOSAIC_N - 1]}h (cada 3 h)`;
+  $("info").innerHTML = `Mosaico <b>${state.mosaic}</b> de 3: de <b>${stampText(c.tA + tl[0] * HOUR)}</b> a <b>${stampText(c.tA + tl[MOSAIC_N - 1] * HOUR)}</b>, un recuadro cada 3 h`;
+  setStatus();
+  $("maps").classList.add("loading");
+  try {
+    const staticP = loadStatics(c.tA, false), sets = new Array(MOSAIC_N), queue = [...sets.keys()];
+    let done = 0;
+    const worker = async () => { while (queue.length) { const i = queue.shift(); sets[i] = await loadSet(c.tA, tl[i], cfg); setProgress(`Descargando el mosaico: ${++done}/${MOSAIC_N} recuadros…`); } };
+    const [st] = await Promise.all([staticP, worker(), worker()]);
+    if (token !== state.token) return;
+    if (!state.orog) state.orog = st.orog;
+    if (!state.land) state.land = st.land;
+    rebuildCellMask(); syncElevUI();
+    const fill = (ctx, i) => {
+      const t = c.tA + tl[i] * HOUR, meta = { a: { run: `salida ${shortStamp(c.tA)}`, fc: fcText(c.tA, tl[i]), tileLabel: tileLabel(t) } };
+      const layers = compute(cfg, sets[i], null, state.orog);
+      if (ctx) Object.assign(ctx, { cfg, layers, meta, images: {}, arrowCache: new Map(), contourCache: {}, marksCache: {}, shown: { a: true, b: false, diff: false } });
+      else { state.cfg = cfg; state.layers = layers; state.meta = meta; state.images = {}; state.arrowCache.clear(); state.contourCache = {}; state.marksCache = {}; }
+    };
+    fill(null, 0); state.tiles.forEach((ctx, i) => fill(ctx, i + 1));
+    state.scopeMaskCache = null; state.pm = null; state.ov = null;
+    setStatus();
+    drawAll();
+    drawStats(cfg, state.layers);
+    drawArrowKey();
+    drawMosaicHeader(c, tl);
+  } catch (e) {
+    if (token !== state.token) return;
+    state.layers = null; for (const t of state.tiles) t.layers = null;
+    for (const p of panels) p.canvas.getContext("2d").clearRect(0, 0, p.canvas.width, p.canvas.height);
+    $("stats").innerHTML = ""; $("arrowkey").innerHTML = "";
+    setStatus(e.message);
+  } finally {
+    if (token === state.token) $("maps").classList.remove("loading");
+  }
+}
+// Título y leyenda comunes del mosaico (encima y debajo de los 6 recuadros)
+function drawMosaicHeader(c, tl) {
+  const cfg = c.cfg, head = $("mosaicHead"), lg = $("mosaicLegend");
+  head.hidden = lg.hidden = false;
+  head.innerHTML = `<b class="vt">${cfg.label}</b> <span class="kd">Mosaico ${state.mosaic}/3</span><br><span class="run">UKV 2 km · salida ${shortStamp(c.tA)} · ${fcText(c.tA, tl[0])} → ${fcText(c.tA, tl[MOSAIC_N - 1])}</span>`;
+  lg.innerHTML = ""; compositeLegend(lg, cfg);
+}
+function setProgress(msg) { const s = $("status"); s.textContent = msg; s.className = "info prog"; }
+
 // ---------- Paneles ----------
 function buildPanels() {
   // dos variables: dos mapas de la última salida (el segundo con su propio contexto); si no, los que se hayan elegido
-  const specs = state.dual ? [{ kind: "a", ctx: null }, { kind: "a", ctx: state.sec }]
+  const specs = mosaicOn() ? [{ kind: "a", ctx: null }, ...state.tiles.map(ctx => ({ kind: "a", ctx }))] // mosaico: 6 recuadros
+    : state.dual ? [{ kind: "a", ctx: null }, { kind: "a", ctx: state.sec }]
     : ["a", "b", "diff"].filter(k => state.shown[k]).map(kind => ({ kind, ctx: null }));
   const maps = $("maps");
-  maps.style.setProperty("--cols", specs.length);
+  maps.style.setProperty("--cols", mosaicOn() ? 3 : specs.length);
+  maps.classList.toggle("mosaic", mosaicOn());
   maps.classList.toggle("multi", specs.length > 1); // con varios mapas, el título reserva dos líneas para que queden alineados
   maps.innerHTML = "";
   panels = specs.map(({ kind, ctx }) => {
@@ -420,7 +485,7 @@ function buildPanels() {
       '<div class="zoomctl"><button data-z="in" title="Acercar (+)">＋</button><button data-z="out" title="Alejar (−)">－</button><button data-z="reset" title="Volver a la zona elegida (0)">⤢</button></div></div><div class="legend"></div>';
     maps.append(fig);
     const canvas = fig.querySelector("canvas");
-    attachMapEvents(canvas, kind);
+    attachMapEvents(canvas, kind, ctx);
     fig.querySelector(".zoomctl").addEventListener("click", e => {
       const z = e.target.closest("button")?.dataset.z;
       if (z === "in") zoomAt(1.6, 0.5, 0.5); else if (z === "out") zoomAt(1 / 1.6, 0.5, 0.5); else if (z === "reset") resetView();
@@ -453,7 +518,7 @@ function zoomAt(factor, fx, fy, base) {
 }
 const resetView = () => { if (state.view) { state.view = null; afterView(); } else renderActive(); };
 
-function attachMapEvents(canvas, kind) {
+function attachMapEvents(canvas, kind, ctx) {
   const ptrs = new Map(); // dedos / ratón activos sobre este mapa
   let gesture = null;
   const frac = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r]; };
@@ -464,7 +529,7 @@ function attachMapEvents(canvas, kind) {
     const crop = getCrop(state.layers.grid);
     if (ptrs.size === 1) gesture = { type: "drag", x: e.clientX, y: e.clientY, crop, moved: false };
     else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; gesture = { type: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, crop }; }
-    onMove(e, canvas, kind); // un toque o clic muestra también los valores
+    onMove(e, canvas, kind, ctx); // un toque o clic muestra también los valores
   });
   canvas.addEventListener("pointermove", e => {
     if (!state.layers) return;
@@ -487,7 +552,7 @@ function attachMapEvents(canvas, kind) {
         hideTip(); return;
       }
     }
-    onMove(e, canvas, kind);
+    onMove(e, canvas, kind, ctx);
   });
   const end = e => { ptrs.delete(e.pointerId); canvas.classList.remove("grabbing"); if (ptrs.size === 0) gesture = null; else if (ptrs.size === 1) { const [p] = [...ptrs.values()]; gesture = { type: "drag", x: p.x, y: p.y, crop: getCrop(state.layers.grid), moved: true }; } };
   canvas.addEventListener("pointerup", end); canvas.addEventListener("pointercancel", end);
@@ -631,6 +696,7 @@ function syncUrl() {
   if (needsB() && $("offset").value !== "12") q.set("o", $("offset").value);
   if (!state.dual) { const p = (state.shown.a ? "a" : "") + (state.shown.b ? "b" : "") + (state.shown.diff ? "d" : ""); if (p !== "a") q.set("p", p); }
   if (state.region !== DEFAULT_REGION) q.set("z", state.region);
+  if (mosaicOn()) q.set("ms", state.mosaic);
   if (state.view) q.set("zb", [state.view.sx, state.view.sy, state.view.sw, state.view.sh].map(v => Math.round(v * 10) / 10).join(","));
   if (state.gridpts) q.set("gp", "1");
   if (state.borders !== "none") q.set("fr", state.borders);
@@ -664,6 +730,7 @@ function activeItems() {
     const names = ["última salida", state.shown.b && "salida anterior", state.shown.diff && "diferencia"].filter(Boolean);
     add("vista", `mapas: ${names.join(" + ")}`, () => { for (const k of ["b", "diff"]) if (state.shown[k]) document.querySelector(`#panels button[data-k="${k}"]`).click(); });
   }
+  if (mosaicOn()) add("vista", `mosaico ${state.mosaic}/3`, () => document.querySelector('#mosaicsw button[data-s="0"]').click());
   if (state.view) add("vista", "zoom libre", () => resetView());
   if (state.gridpts) add("vista", "puntos de rejilla", () => document.querySelector('#gridptsw button[data-g="0"]').click());
   if (state.region !== DEFAULT_REGION) add("vista", `zona: ${REGIONS[state.region].label}`, () => fire("region", DEFAULT_REGION));
@@ -752,6 +819,15 @@ function drawPanel(p) {
     ctx.beginPath(); ctx.arc(x, y, 3.5 * dpr, 0, 7); ctx.fillStyle = `rgb(${ink})`; ctx.fill();
   }
 
+  // Mosaico: solo una etiqueta mínima en cada recuadro («06Z Mar»); el título y la leyenda son comunes
+  if (mosaicOn() && state.meta?.a?.tileLabel) {
+    const txt = state.meta.a.tileLabel, fs = 15 * dpr;
+    ctx.font = `600 ${fs}px system-ui, sans-serif`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    const tw = ctx.measureText(txt).width, pad = 7 * dpr;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, tw + 2 * pad, fs + 2 * pad); ctx.fillStyle = "#fff"; ctx.fillText(txt, pad, (fs + 2 * pad) / 2 + 1);
+    p.caption.innerHTML = ""; p.legend.innerHTML = "";
+    return;
+  }
   // Título y leyenda
   const meta = state.meta[p.kind] ?? { run: "", fc: "" };
   const ft = filterText(), et = elevText();
@@ -1153,7 +1229,7 @@ function compositeLegend(lg, cfg) {
     cv.getContext("2d").putImageData(id, 0, 0);
     const a = document.createElement("span"), b = document.createElement("span"); b.className = "r";
     a.textContent = `${label} ${num(range[0])} ${unit}`; b.textContent = `${range[1]} ${unit}`;
-    lg.append(cv, a, b);
+    const row = document.createElement("div"); row.className = "lgrow"; row.append(cv, a, b); lg.append(row); // una fila por barra
   };
   bar(RAIN_STOPS, "Lluvia", RAIN_RANGE, "mm/h"); bar(SNOW_STOPS, "Nieve", SNOW_RANGE, "mm/h");
   const light = cfg.style === "light";
@@ -1308,12 +1384,24 @@ function statsTiles(cfg, layers) {
   return tiles.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join("");
 }
 
+function mosaicSummary() {
+  const card = ctx => withCtx(ctx, () => {
+    const L = state.layers, { mask: sc } = scopeMask(), em = state.cellMask; let n = 0, wr = 0, ws = 0, mr = 0, ms = 0;
+    for (let k = 0; k < L.a.length; k++) {
+      if ((sc && !sc[k]) || (em && !em[k])) continue;
+      n++; if (L.rain[k] >= 0.1) wr++; if (L.snow[k] >= 0.1) ws++; if (L.rain[k] > mr) mr = L.rain[k]; if (L.snow[k] > ms) ms = L.snow[k];
+    }
+    const pc = v => n ? `${(100 * v / n).toFixed(1)} %` : "—";
+    return `<div class="stat"><span>${state.meta.a.tileLabel} · ${state.meta.a.fc}</span><b>Lluvia ${pc(wr)}</b><small>máx. ${mr.toFixed(1)} mm/h · nieve ${pc(ws)} (máx. ${ms.toFixed(1)})</small></div>`;
+  });
+  return [null, ...state.tiles].map(card).join("");
+}
 function drawStats(cfg, layers) {
   const { count } = scopeMask();
-  const body = state.dual && state.sec.layers
+  const body = mosaicOn() && state.tiles[0].layers ? mosaicSummary() : state.dual && state.sec.layers
     ? [null, state.sec].map(ctx => withCtx(ctx, () => `<div class="scope"><b>${state.cfg.label}</b></div>` + statsTiles(state.cfg, state.layers))).join("")
     : statsTiles(cfg, layers);
-  const frame = state.meta?.a?.fc ? ` · fotograma <b>${state.meta.a.fc}</b>` : "";
+  const frame = state.meta?.a?.fc && !mosaicOn() ? ` · fotograma <b>${state.meta.a.fc}</b>` : "";
   $("stats").innerHTML = `<div class="scope">Estadísticas del ámbito: <b>${scopeLabel()}</b> · ≈ ${(count * 4).toLocaleString("es-ES")} km²${frame}</div>` + body;
 }
 
@@ -1344,7 +1432,11 @@ function valueHtml(kind, k) {
   return `${layers.kind === "vector" ? "|Δ vector|" : "Δ dirección"} <b>${dtxt}</b><br>${line("Última", layers.a[k], layers.dirA[k])}<br>${line("Anterior", layers.b[k], layers.dirB[k])}`;
 }
 
-function onMove(e, canvas, kind) {
+function onMove(e, canvas, kind, ctx) {
+  if (mosaicOn() && ctx !== undefined) return withCtx(ctx, () => onMoveCore(e, canvas, kind)); // cada recuadro del mosaico tiene sus datos
+  return onMoveCore(e, canvas, kind);
+}
+function onMoveCore(e, canvas, kind) {
   const { cfg, layers } = state;
   if (!layers || (!state.dual && kind !== "a" && !layers.b) || (state.dual && !state.sec.layers)) return;
   const g = layers.grid, crop = getCrop(g), r = canvas.getBoundingClientRect();
@@ -1357,7 +1449,8 @@ function onMove(e, canvas, kind) {
   let html = state.dual
     ? [null, state.sec].map(ctx => withCtx(ctx, () => valueHtml("a", k))).join("<br>")
     : valueHtml(kind, k);
-  if (state.dual) for (const q of panels) {
+  if (mosaicOn() && state.meta?.a?.tileLabel) html = `<b>${state.meta.a.tileLabel}</b> · ${state.meta.a.fc}<br>` + html; // hora del recuadro
+  if (state.dual || mosaicOn()) for (const q of panels) {
     q.xh.hidden = false;
     q.xh.style.left = `${q.canvas.offsetLeft + fx * q.canvas.clientWidth}px`;
     q.xh.style.top = `${q.canvas.offsetTop + fy * q.canvas.clientHeight}px`;
@@ -1614,6 +1707,13 @@ function initViews() {
 // ---------- Exportar PNG / PDF ----------
 // Se vuelve a dibujar cada mapa en un lienzo grande (1200 px de ancho) y se compone una imagen con la cabecera de cada mapa
 // (variable, salida, alcance, filtros), el mapa, su leyenda y sus notas. El PDF es una página con esa imagen (JPEG) escrita a mano.
+// Filas de una leyenda: [{bar, left, right}] y notas; los compuestos tienen una fila (.lgrow) por barra, el resto una sola.
+function legendRows(el) {
+  const rowsEl = [...el.querySelectorAll(":scope > .lgrow")], one = (c) => {
+    const ch = [...c.children]; return { bar: ch.find(x => x.tagName === "CANVAS"), left: ch.find(x => x.tagName === "SPAN" && !x.className)?.textContent ?? "", right: ch.find(x => x.className === "r")?.textContent ?? "" };
+  };
+  return { rows: rowsEl.length ? rowsEl.map(one) : [one(el)], notes: [...el.querySelectorAll(":scope > .note")].map(x => x.textContent) };
+}
 function wrapText(ctx, text, maxW) {
   const lines = []; let cur = "";
   for (const w of text.split(/\s+/)) { const t = cur ? cur + " " + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
@@ -1626,13 +1726,11 @@ function composeExport() {
     const tmp = { kind: p.kind, ctx: p.ctx, canvas: document.createElement("canvas"), xh: {}, caption: document.createElement("div"), legend: document.createElement("div"), exportCssW: CSS_W, exportDpr: DPR };
     withCtx(p.ctx, () => drawPanel(tmp));
     const t = sel => tmp.caption.querySelector(sel)?.textContent?.trim() ?? "";
-    const lg = [...tmp.legend.children];
-    return { map: tmp.canvas, vt: t(".vt"), kd: t(".kd"), run: t(".run"), fc: t(".fc"), flt: t(".flt"),
-      bar: lg.find(x => x.tagName === "CANVAS"), left: lg.find(x => x.tagName === "SPAN" && !x.className)?.textContent ?? "", right: lg.find(x => x.className === "r")?.textContent ?? "",
-      notes: lg.filter(x => x.className === "note").map(x => x.textContent) };
+    const lg = legendRows(tmp.legend);
+    return { map: tmp.canvas, vt: t(".vt"), kd: t(".kd"), run: t(".run"), fc: t(".fc"), flt: t(".flt"), rows: lg.rows, notes: lg.notes };
   });
   const probe = document.createElement("canvas").getContext("2d"); probe.font = `22px ${FONT}`;
-  const colH = cols.map(c => 150 + c.map.height + 24 + 40 + c.notes.reduce((h, n) => h + wrapText(probe, n, W).length * 30, 0));
+  const colH = cols.map(c => 150 + c.map.height + 24 + c.rows.length * 62 + c.notes.reduce((h, n) => h + wrapText(probe, n, W).length * 30, 0));
   const H = M + Math.max(...colH) + 70, TW = M * 2 + cols.length * W + (cols.length - 1) * GAP;
   const cv = document.createElement("canvas"); cv.width = TW; cv.height = H;
   const g = cv.getContext("2d");
@@ -1646,8 +1744,10 @@ function composeExport() {
     g.fillStyle = "#1b1f24"; g.fillText(c.fc, x0, y + 110);
     g.fillStyle = "#256abf"; g.fillText(c.flt, x0, y + 142);
     y += 150; g.fillStyle = "#f0efec"; g.fillRect(x0, y, W, c.map.height); g.drawImage(c.map, x0, y); // el fondo del mapa, como en pantalla y += c.map.height + 12;
-    g.imageSmoothingEnabled = false; g.drawImage(c.bar, x0, y, W, 20); g.imageSmoothingEnabled = true; g.strokeStyle = "#c9ced6"; g.lineWidth = 1; g.strokeRect(x0 + 0.5, y + 0.5, W - 1, 19);
-    y += 20 + 30; g.font = `22px ${FONT}`; g.fillStyle = "#5d6670"; g.textAlign = "left"; g.fillText(c.left, x0, y); g.textAlign = "right"; g.fillText(c.right, x0 + W, y); g.textAlign = "left";
+    for (const row of c.rows) {
+      g.imageSmoothingEnabled = false; g.drawImage(row.bar, x0, y, W, 20); g.imageSmoothingEnabled = true; g.strokeStyle = "#c9ced6"; g.lineWidth = 1; g.strokeRect(x0 + 0.5, y + 0.5, W - 1, 19);
+      y += 20 + 30; g.font = `22px ${FONT}`; g.fillStyle = "#5d6670"; g.textAlign = "left"; g.fillText(row.left, x0, y); g.textAlign = "right"; g.fillText(row.right, x0 + W, y); g.textAlign = "left"; y += 12;
+    }
     for (const note of c.notes) for (const line of wrapText(g, note, W)) { y += 30; g.fillText(line, x0, y); }
   });
   g.font = `20px ${FONT}`; g.fillStyle = "#5d6670"; g.textAlign = "left";
@@ -1656,7 +1756,7 @@ function composeExport() {
 }
 const exportName = ext => {
   const c = readControls(), v = $("variable").value + (state.dual ? "-" + $("variable2").value : "");
-  return `ukv_${v}_${$("date").value.replaceAll("-", "")}_${$("run").value}Z_+${c.lead ?? 0}h.${ext}`;
+  return `ukv_${v}_${$("date").value.replaceAll("-", "")}_${$("run").value}Z_${mosaicOn() ? `mosaico${state.mosaic}` : `+${c.lead ?? 0}h`}.${ext}`;
 };
 function download(blob, name) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
@@ -1680,12 +1780,34 @@ function jpegToPdf(jpeg, iw, ih) {
   push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
   return new Blob(parts, { type: "application/pdf" });
 }
+// Mosaico: los 6 recuadros en una cuadrícula de 3 × 2 con título y leyenda comunes (cada recuadro lleva su etiqueta de hora).
+function composeMosaicExport() {
+  const CSS_W = 330, DPR = 2.1, GAP = 10, M = 40, FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
+  const tiles = panels.map(p => { const tmp = { kind: "a", ctx: p.ctx, canvas: document.createElement("canvas"), xh: {}, caption: document.createElement("div"), legend: document.createElement("div"), exportCssW: CSS_W, exportDpr: DPR }; withCtx(p.ctx, () => drawPanel(tmp)); return tmp.canvas; });
+  const tw = tiles[0].width, th = tiles[0].height, cols = 3, rows = 2;
+  const lg = document.createElement("div"); compositeLegend(lg, state.cfg); const { rows: lrows, notes } = legendRows(lg), bars = lrows.map(r => r.bar);
+  const TW = M * 2 + cols * tw + (cols - 1) * GAP, headH = 110, legH = 40 + bars.length * 62 + notes.length * 30, H = M + headH + rows * th + (rows - 1) * GAP + legH + 60;
+  const cv = document.createElement("canvas"); cv.width = TW; cv.height = H; const g = cv.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, TW, H);
+  const head = $("mosaicHead");
+  g.fillStyle = "#1b1f24"; g.font = `700 40px ${FONT}`; g.fillText(head.querySelector(".vt")?.textContent ?? "", M, M + 36);
+  g.font = `26px ${FONT}`; g.fillStyle = "#5d6670"; g.fillText(`${head.querySelector(".kd")?.textContent ?? ""} · ${head.querySelector(".run")?.textContent ?? ""}`, M, M + 80);
+  tiles.forEach((t, i) => { g.drawImage(t, M + (i % cols) * (tw + GAP), M + headH + Math.floor(i / cols) * (th + GAP)); });
+  let y = M + headH + rows * th + (rows - 1) * GAP + 30; const gw = TW - 2 * M;
+  bars.forEach((b, i) => {
+    g.imageSmoothingEnabled = false; g.drawImage(b, M, y, gw, 20); g.imageSmoothingEnabled = true; g.strokeStyle = "#c9ced6"; g.strokeRect(M + 0.5, y + 0.5, gw - 1, 19);
+    g.font = `22px ${FONT}`; g.fillStyle = "#5d6670"; g.textAlign = "left"; g.fillText(lrows[i].left, M, y + 44); g.textAlign = "right"; g.fillText(lrows[i].right, M + gw, y + 44); g.textAlign = "left"; y += 62;
+  });
+  g.font = `20px ${FONT}`; for (const n of notes) { y += 30; g.fillText(n, M, y); }
+  g.fillText(`Visor de datos UKV · Datos: Met Office, modelo UKV 2 km (CC BY-SA 4.0), sin garantía · Generado ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`, M, H - 24);
+  return cv;
+}
 async function exportMaps(format) {
   if (!state.layers || !panels.length) { setStatus("No hay mapas que exportar todavía."); return; }
   const btn = $(format === "png" ? "pngBtn" : "pdfBtn"), old = btn.textContent; btn.textContent = "…"; btn.disabled = true;
   await new Promise(r => setTimeout(r, 30)); // deja pintar el aviso antes del trabajo pesado
   try {
-    const cv = composeExport();
+    const cv = mosaicOn() ? composeMosaicExport() : composeExport();
     if (format === "png") download(await new Promise(r => cv.toBlob(r, "image/png")), exportName("png"));
     else {
       const jpeg = new Uint8Array(await (await new Promise(r => cv.toBlob(r, "image/jpeg", 0.92))).arrayBuffer());
@@ -1837,6 +1959,12 @@ function init() {
     if (state.ovKey !== "same") { refreshLeads(currentLead()); update(); } // isolíneas de otra variable: hay que cargar sus datos
     else drawAll();
   });
+  $("mosaicsw").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b || b.disabled) return;
+    state.mosaic = Number(b.dataset.s);
+    if (state.mosaic > 0 && state.region === "uk") { $("region").value = "uk-sq"; state.region = "uk-sq"; state.view = null; } // recuadros casi cuadrados
+    refreshLeads(currentLead()); syncControls(); buildPanels(); update();
+  });
   $("gridptsw").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     state.gridpts = b.dataset.g === "1";
@@ -1896,6 +2024,7 @@ function init() {
     sel("region", q.get("z"), DEFAULT_REGION); state.region = $("region").value;
     const zb = (q.get("zb") ?? "").split(",").map(Number);
     state.view = zb.length === 4 && zb.every(Number.isFinite) && zb[2] > 0 && zb[3] > 0 ? { sx: zb[0], sy: zb[1], sw: zb[2], sh: zb[3] } : null; // (se ajusta a la malla al dibujar)
+    state.mosaic = [1, 2, 3].includes(Number(q.get("ms"))) ? Number(q.get("ms")) : 0;
     state.gridpts = q.get("gp") === "1"; $("gridptsw").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.g === "1") === state.gridpts));
     sel("borders", q.get("fr"), "none"); state.borders = $("borders").value;
     state.contours = q.get("c") === "1"; syncContours2();
