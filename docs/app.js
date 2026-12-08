@@ -10,6 +10,8 @@ const AVAILABLE_AFTER_H = 4.5; // el ciclo completo se termina de subir ~4 h 15 
 const HOUR = 3600e3;
 const DEFAULT_LEAD = 9; // primer fotograma al abrir: +9 h = 12Z con la salida 03Z y 00Z con la 15Z
 const RAD = Math.PI / 180;
+const HL = window.UKV_LANG === "en" ? ["H", "L"] : ["A", "B"]; // alta / baja de presión
+const EN = window.UKV_LANG === "en"; // idioma (lo fija i18n.js; en inglés ese script traduce los textos al mostrarlos)
 const LANDSEA_FILE = "landsea_mask"; // 1 = tierra, 0 = mar; igual en todas las salidas, como el relieve
 const NAME = { a: "Última salida", b: "Salida anterior", diff: "Diferencia" };
 
@@ -326,12 +328,12 @@ function readControls() {
   return { key, cfg: VARIABLES[key], tA, lead, tB: tA - off * HOUR, leadB: lead + off, off };
 }
 // Fechas en español, siempre en UTC ("Z"): "21Z Sábado 10 de octubre", y su forma corta "21Z sáb 10 oct" para los títulos.
-const WEEKDAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
-const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const WEEKDAYS = EN ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] : ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+const MONTHS = EN ? ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] : ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const hourText = t => `${pad(new Date(t).getUTCHours())}Z`;
-const dayText = t => { const d = new Date(t); return `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} de ${MONTHS[d.getUTCMonth()]}`; };
+const dayText = t => { const d = new Date(t); return EN ? `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}` : `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} de ${MONTHS[d.getUTCMonth()]}`; };
 const stampText = t => `${hourText(t)} ${dayText(t)}`;
-const shortStamp = t => { const d = new Date(t); return `${hourText(t)} ${WEEKDAYS[d.getUTCDay()].slice(0, 3).toLowerCase()} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)}`; };
+const shortStamp = t => { const d = new Date(t), wd = WEEKDAYS[d.getUTCDay()].slice(0, 3), mo = MONTHS[d.getUTCMonth()].slice(0, 3); return EN ? `${hourText(t)} ${wd} ${d.getUTCDate()} ${mo}` : `${hourText(t)} ${wd.toLowerCase()} ${d.getUTCDate()} ${mo}`; };
 // Pronóstico: "+30h 21Z Sábado 10 de octubre" (alcance y hora/fecha de validez de una salida iniciada en `tInit`).
 const fcText = (tInit, lead) => `+${lead}h ${stampText(tInit + lead * HOUR)}`;
 const sameDay = (t1, t2) => new Date(t1).toUTCString().slice(0, 16) === new Date(t2).toUTCString().slice(0, 16);
@@ -352,8 +354,8 @@ function infoText(cfg, c) {
   if (cfg.accum) { // misma fecha: "de 06Z a 12Z del Sábado 10 de octubre"; si no, las dos con su fecha
     const t0 = c.tA + (c.lead - cfg.accum.hours) * HOUR, t1 = c.tA + c.lead * HOUR;
     return `${cfg.accum.title ?? "Acumulado de"} <b>${cfg.accum.hours} h</b> · ` + (sameDay(t0, t1)
-      ? `de ${hourText(t0)} a <b>${hourText(t1)}</b> del ${dayText(t1)} (validez)`
-      : `de ${stampText(t0)} a <b>${stampText(t1)}</b> (validez)`);
+      ? (EN ? `${hourText(t0)} to <b>${hourText(t1)}</b> on ${dayText(t1)} (valid)` : `de ${hourText(t0)} a <b>${hourText(t1)}</b> del ${dayText(t1)} (validez)`)
+      : (EN ? `${stampText(t0)} to <b>${stampText(t1)}</b> (valid)` : `de ${stampText(t0)} a <b>${stampText(t1)}</b> (validez)`));
   }
   return `Validez <b>${stampText(c.tA + c.lead * HOUR)}</b>` + (cfg.fileByLead ? ` · máximo de ${c.lead <= 54 ? "la hora previa" : "las 3 h previas"}` : "");
 }
@@ -652,7 +654,7 @@ function filterText() {
 // ---------- Filtros de terreno: altitud y superficie (tierra / mar) ----------
 function elevText() {
   const { min, max } = state.elev, a = Number.isFinite(min), b = Number.isFinite(max), parts = [];
-  if (state.surface !== "all") parts.push(state.surface === "land" ? "tierra" : "mar");
+  if (state.surface !== "all") parts.push(state.surface === "land" ? (EN ? "land" : "tierra") : (EN ? "sea" : "mar"));
   if (a || b) parts.push(a && b ? `terreno ${min}–${max} m` : a ? `terreno ≥ ${min} m` : `terreno < ${max} m`);
   return parts.length ? parts.join(" · ") : null;
 }
@@ -762,7 +764,7 @@ function renderActive() {
   for (const d of document.querySelectorAll("#controls details.sec")) {
     const n = activeList.filter(x => x.sec === d.dataset.sec).length, badge = d.querySelector(".badge");
     badge.hidden = n === 0; badge.textContent = n;
-    badge.title = n ? `${n} ajuste${n > 1 ? "s" : ""} activo${n > 1 ? "s" : ""} en ${SEC_TITLES[d.dataset.sec]}` : "";
+    badge.title = n ? (EN ? `${n} active setting${n > 1 ? "s" : ""} in ${SEC_TITLES[d.dataset.sec]}` : `${n} ajuste${n > 1 ? "s" : ""} activo${n > 1 ? "s" : ""} en ${SEC_TITLES[d.dataset.sec]}`) : "";
   }
 }
 
@@ -1036,7 +1038,7 @@ function scopeMask() {
 const inverseLaea = makeLaeaInverse();
 function cellLonLat(g, k) {
   const [lon, lat] = inverseLaea(g.x0 + (k % g.nx) * g.dx, g.y0 + Math.floor(k / g.nx) * g.dy);
-  return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? "N" : "S"} ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? "E" : "O"}`;
+  return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? "N" : "S"} ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? "E" : (EN ? "W" : "O")}`;
 }
 
 // ¿Se pinta (y cuenta para las marcas) la celda k del mapa `kind`? Misma regla que el dibujo, más el ámbito.
@@ -1166,8 +1168,8 @@ function drawHighLow(ctx, p, crop, f, dpr, ink, ring) {
     const x = (e.i + 0.5 - crop.sx) * f, y = (g.ny - 1 - e.j + 0.5 - crop.sy) * f;
     if (x < 10 * dpr || y < 14 * dpr || x > W - 10 * dpr || y > H - 20 * dpr) continue;
     const color = e.high ? "#d7301f" : "#2166ac";
-    ctx.font = `800 ${24 * dpr}px system-ui, sans-serif`; ctx.lineWidth = 4 * dpr; ctx.strokeStyle = ring; ctx.strokeText(e.high ? "A" : "B", x, y);
-    ctx.fillStyle = color; ctx.fillText(e.high ? "A" : "B", x, y);
+    ctx.font = `800 ${24 * dpr}px system-ui, sans-serif`; ctx.lineWidth = 4 * dpr; ctx.strokeStyle = ring; ctx.strokeText(e.high ? HL[0] : HL[1], x, y);
+    ctx.fillStyle = color; ctx.fillText(e.high ? HL[0] : HL[1], x, y);
     ctx.font = `600 ${11 * dpr}px system-ui, sans-serif`; ctx.lineWidth = 3.2 * dpr; ctx.strokeStyle = ring; ctx.strokeText(vals[e.j * g.nx + e.i].toFixed(0), x, y + 17 * dpr);
     ctx.fillStyle = `rgb(${ink})`; ctx.fillText(vals[e.j * g.nx + e.i].toFixed(0), x, y + 17 * dpr);
   }
@@ -1259,7 +1261,7 @@ function drawLegend(p, cfg, layers, img) {
   } else if (layers.kind === "vector") {
     left.textContent = `0 ${cfg.unit}`; right.textContent = `${img.hi} ${cfg.unit} · módulo de la diferencia`;
   } else {
-    left.textContent = `${img.lo} ${cfg.unit} · última ${cfg.neg}`; right.textContent = `última ${cfg.pos} · +${img.hi} ${cfg.unit}`;
+    left.textContent = `${img.lo} ${cfg.unit} · ${EN ? "latest run" : "última"} ${cfg.neg}`; right.textContent = `${EN ? "latest run" : "última"} ${cfg.pos} · +${img.hi} ${cfg.unit}`;
   }
   right.className = "r";
   lg.append(bar, left, right);
@@ -1317,8 +1319,8 @@ function diffTiles(cfg, layers, ok, filtered, scopeCount) {
       ["Diferencia media", sg(sum / n) + u],
       ["Diferencia absoluta media", (ab / n).toFixed(dec) + u],
       ["Error cuadrático medio", Math.sqrt(sq / n).toFixed(dec) + u],
-      [`Última ${cfg.pos} (máx.)`, sg(mx) + u + where(g, kmx)],
-      [`Última ${cfg.neg} (máx.)`, sg(mn) + u + where(g, kmn)],
+      [`${EN ? "Latest run" : "Última"} ${cfg.pos} (máx.)`, sg(mx) + u + where(g, kmx)],
+      [`${EN ? "Latest run" : "Última"} ${cfg.neg} (máx.)`, sg(mn) + u + where(g, kmn)],
       [`Celdas con |Δ| > ${cfg.thresh}${u}`, pc(gt, n)],
     ];
     if (layers.kind === "wdiff") {
@@ -1461,7 +1463,7 @@ function onMoveCore(e, canvas, kind) {
     html += `<br>${muted(ov.cfg.label)} <b>${arr[k].toFixed(ov.cfg.viewDecimals ?? ov.cfg.decimals)}</b> ${ov.cfg.viewUnit ?? ov.cfg.unit}`;
   }
   if (state.orog && !(cfg.static && !state.dual)) {
-    const sup = state.land ? ` · ${state.land[k] >= 0.5 ? "tierra" : "mar"}` : "";
+    const sup = state.land ? ` · ${state.land[k] >= 0.5 ? (EN ? "land" : "tierra") : (EN ? "sea" : "mar")}` : "";
     html += `<br>${muted(`Terreno ${Math.round(state.orog[k])} m${sup}`)}`;
   }
   tip.innerHTML = html;
@@ -1757,7 +1759,7 @@ function composeExport() {
 }
 const exportName = ext => {
   const c = readControls(), v = $("variable").value + (state.dual ? "-" + $("variable2").value : "");
-  return `ukv_${v}_${$("date").value.replaceAll("-", "")}_${$("run").value}Z_${mosaicOn() ? `mosaico${state.mosaic}` : `+${c.lead ?? 0}h`}.${ext}`;
+  return `ukv_${v}_${$("date").value.replaceAll("-", "")}_${$("run").value}Z_${mosaicOn() ? `${EN ? "mosaic" : "mosaico"}${state.mosaic}` : `+${c.lead ?? 0}h`}.${ext}`;
 };
 function download(blob, name) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
@@ -1837,7 +1839,7 @@ async function exportAllMosaics(format) {
   await new Promise(r => setTimeout(r, 30));
   try {
     const { pages, skipped } = await composeAllMosaics();
-    const base = exportName(format).replace(/mosaico\d/, "mosaicos").replace(/\.\w+$/, "");
+    const base = exportName(format).replace(/(mosaico|mosaic)\d/, EN ? "mosaics" : "mosaicos").replace(/\.\w+$/, "");
     if (format === "png") {
       const GAP = 30, W = Math.max(...pages.map(p => p.width)), H = pages.reduce((a, p) => a + p.height, 0) + GAP * (pages.length - 1);
       const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);

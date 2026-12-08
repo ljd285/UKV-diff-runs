@@ -26,6 +26,9 @@
   h1 { font-size:1.15rem; margin:0; }
   .sub { color:var(--muted); margin:2px 0 0; font-size:.85rem; }
   .layoutsw { display:flex; align-items:center; gap:8px; font-size:.8rem; color:var(--muted); }
+  .seg.lang { opacity:.65; font-size:.7rem; }
+  .seg.lang button { padding:2px 6px; font-size:.7rem; }
+  .seg.lang:hover, .seg.lang:focus-within { opacity:1; }
   .mexp { display:flex; align-items:center; gap:6px; font-size:.78rem; color:var(--muted); }
   .mexp button { padding:3px 8px; font-size:.78rem; }
   .panel { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; }
@@ -208,6 +211,7 @@
       <button id="pdfBtn" title="Descarga los mapas que ves (con cabecera y leyenda) como PDF">⬇ PDF</button>
       <button id="shareBtn" title="Copia un enlace con la variable, la fecha, el alcance, la zona y los ajustes actuales">🔗 Copiar enlace</button>
       <button id="helpBtn" title="Atajos de teclado (?)">⌨ Atajos</button>
+      <span class="seg lang" id="langsw" role="group" aria-label="Idioma / Language"><button data-lg="es" aria-pressed="true" title="Español">ES</button><button data-lg="en" aria-pressed="false" title="English">EN</button></span>
       Tema
       <span class="seg" id="themesw" role="group" aria-label="Tema de color">
         <button data-t="auto" aria-pressed="true">Auto</button>
@@ -430,6 +434,7 @@
   <button id="helpClose">Cerrar</button>
 </dialog>
 <div id="tip"></div>
+<script src="i18n.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
