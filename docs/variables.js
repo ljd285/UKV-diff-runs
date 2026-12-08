@@ -25,6 +25,7 @@
 //                     solo afecta al dibujo, no a las estadísticas. En la diferencia se omiten si lo están en ambas salidas.
 //   contour           {step, major, smooth?}: isolíneas cada `step` (en la unidad de los mapas), dentro del rango fijo; cada `major`-ésima
 //                     línea es más gruesa y lleva el valor escrito; `range` = niveles solo dentro de [min, max] (por defecto, el rango de color); `smooth` = pasadas de suavizado previas (por defecto 1); `minSegs` = se descartan las líneas con menos segmentos (ruido).
+//   filterable        (compuestos) true: el filtro de valores atenúa (no oculta) las celdas que no lo cumplen; actúa sobre la racha (viento) o la cota (nieve).
 //   single            true: solo la última salida (sin salida anterior ni diferencia), como los mapas compuestos.
 //   style             (compuestos) "dark" (por defecto) o "light": fondo oscuro con nubes en grises, o fondo claro con nubes en grises más oscuras.
 //   kind "composite": mapa compuesto de varios campos; `comp` elige cuál ("cloudrain" por defecto, "snowlevel", "windgust") y `files` sus ficheros
@@ -146,25 +147,25 @@ export const VARIABLES = {
     style: "dark", comp: "snowlevel",
     label: "Nieve y cota de nieve", group: "comp", kind: "composite", single: true, leads: "std",
     files: { rain: "rainfall_rate", snow: "snowfall_rate", cota: "height_AGL_at_wet_bulb_freezing_level" },
-    unit: "mm/h", factor: 3.6e6, offset: 0, decimals: 2, range: [0, 16], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "radar", diff: "azul-rojo" },
+    unit: "m", factor: 1, offset: 0, decimals: 0, range: [0, 1500], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "radar", diff: "azul-rojo" }, filterable: true,
   },
   comp_snowlevel_light: {
     style: "light", comp: "snowlevel",
     label: "Nieve y cota de nieve (fondo claro)", group: "comp", kind: "composite", single: true, leads: "std",
     files: { rain: "rainfall_rate", snow: "snowfall_rate", cota: "height_AGL_at_wet_bulb_freezing_level" },
-    unit: "mm/h", factor: 3.6e6, offset: 0, decimals: 2, range: [0, 16], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "radar", diff: "azul-rojo" },
+    unit: "m", factor: 1, offset: 0, decimals: 0, range: [0, 1500], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "radar", diff: "azul-rojo" }, filterable: true,
   },
   comp_windgust: {
     style: "dark", comp: "windgust",
     label: "Viento y rachas", group: "comp", kind: "composite", single: true, leads: "std", minLead: 1,
     files: { gust: { hourly: "wind_gust_at_10m_max-PT01H", block: "wind_gust_at_10m_max-PT03H" }, speed: "wind_speed_at_10m", dir: "wind_direction_at_10m", pm: "pressure_at_mean_sea_level" },
-    unit: "mph", factor: 2.23694, offset: 0, decimals: 1, viewUnit: "mph", viewFactor: 2.23694, viewDecimals: 1, range: [0, 80], diffScale: 10, thresh: 10, pos: "", neg: "", palette: { map: "plasma", diff: "prgn" },
+    unit: "mph", factor: 2.23694, offset: 0, decimals: 1, viewUnit: "mph", viewFactor: 2.23694, viewDecimals: 1, range: [0, 80], diffScale: 10, thresh: 10, pos: "", neg: "", palette: { map: "plasma", diff: "prgn" }, filterable: true,
   },
   comp_windgust_light: {
     style: "light", comp: "windgust",
     label: "Viento y rachas (fondo claro)", group: "comp", kind: "composite", single: true, leads: "std", minLead: 1,
     files: { gust: { hourly: "wind_gust_at_10m_max-PT01H", block: "wind_gust_at_10m_max-PT03H" }, speed: "wind_speed_at_10m", dir: "wind_direction_at_10m", pm: "pressure_at_mean_sea_level" },
-    unit: "mph", factor: 2.23694, offset: 0, decimals: 1, viewUnit: "mph", viewFactor: 2.23694, viewDecimals: 1, range: [0, 80], diffScale: 10, thresh: 10, pos: "", neg: "", palette: { map: "plasma", diff: "prgn" },
+    unit: "mph", factor: 2.23694, offset: 0, decimals: 1, viewUnit: "mph", viewFactor: 2.23694, viewDecimals: 1, range: [0, 80], diffScale: 10, thresh: 10, pos: "", neg: "", palette: { map: "plasma", diff: "prgn" }, filterable: true,
   },
 
   orog: {
@@ -289,6 +290,9 @@ const FILTER_PRESETS = {
   orog: [{ label: "> 100 m", op: "gt", v: 100 }, { label: "> 300 m", op: "gt", v: 300 }, { label: "> 600 m", op: "gt", v: 600 }, { label: "> 900 m", op: "gt", v: 900 }],
   precip: [{ label: "> 0,1 mm/h", op: "gt", v: 0.1 }, { label: "> 1 mm/h", op: "gt", v: 1 }, { label: "> 4 mm/h (fuerte)", op: "gt", v: 4 }],
 };
+const GUST_PRESETS = [{ label: "> 30 mph", op: "gt", v: 30 }, { label: "> 40 mph", op: "gt", v: 40 }, { label: "> 50 mph", op: "gt", v: 50 }, { label: "> 60 mph", op: "gt", v: 60 }];
+const COTA_PRESETS = [{ label: "Cota < 300 m", op: "lt", v: 300 }, { label: "Cota < 600 m", op: "lt", v: 600 }, { label: "Cota < 1000 m", op: "lt", v: 1000 }];
+Object.assign(FILTER_PRESETS, { comp_windgust: GUST_PRESETS, comp_windgust_light: GUST_PRESETS, comp_snowlevel: COTA_PRESETS, comp_snowlevel_light: COTA_PRESETS });
 for (const [k, presets] of Object.entries(FILTER_PRESETS)) VARIABLES[k].filterPresets = presets;
 
 // Isolíneas (opcionales en el visor): equidistancia y cada cuántas líneas hay una principal con etiqueta.
