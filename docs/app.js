@@ -422,7 +422,7 @@ async function update() {
 // ---------- Mosaico: 6 recuadros cada 3 h ----------
 // Mosaico 1 = alcance del deslizador y los 5 siguientes (cada 3 h); el 2 empieza 3 h después de que acabe el 1 (+18 h), y el 3, igual (+36 h).
 // Cada recuadro tiene su propio contexto (como el segundo mapa del modo de dos variables); el primero usa el principal.
-const tileLabel = t => `${pad(new Date(t).getUTCHours())}Z ${WEEKDAYS[new Date(t).getUTCDay()].slice(0, 3)}`;
+const tileLabel = t => { const d = new Date(t), wd = WEEKDAYS[d.getUTCDay()].slice(0, 3), mo = MONTHS[d.getUTCMonth()].slice(0, 3); return `${pad(d.getUTCHours())}Z ${wd} ${d.getUTCDate()} ${EN ? mo : mo.toLowerCase()}`; }; // «06Z Tue 6 Jan»
 async function updateMosaic(c, token) {
   const tl = mosaicLeads(c.lead), cfg = c.cfg;
   $("leadLabel").textContent = `Mosaico ${state.mosaic}/3 · +${tl[0]}h → +${tl[MOSAIC_N - 1]}h (cada 3 h)`;
@@ -1797,23 +1797,25 @@ const EXPORT_FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
 // `head` = { vt, kd, run }; `showLegend` = false omite la leyenda (en la exportación de los 3 mosaicos va una sola vez al final).
 function composeMosaicExport(tiles, head, { legend = true, footer = true } = {}) {
   const GAP = 10, M = 40, FONT = EXPORT_FONT;
-  const tw = tiles[0].width, th = tiles[0].height, cols = 3, rows = 2;
-  let lrows = [], notes = [];
-  if (legend) { const lg = document.createElement("div"); compositeLegend(lg, state.cfg); ({ rows: lrows, notes } = legendRows(lg)); }
-  const bars = lrows.map(r => r.bar);
-  const TW = M * 2 + cols * tw + (cols - 1) * GAP, headH = 110, legH = legend ? 40 + bars.length * 62 + notes.length * 30 : 0, H = M + headH + rows * th + (rows - 1) * GAP + legH + (footer ? 60 : 20);
+  const tw = tiles[0].width, th = tiles[0].height, cols = 3, rows = 2, LW = Math.round(tw * 0.95), LGAP = 36; // leyenda en una columna a la derecha: página apaisada
+  const lg = document.createElement("div"); if (legend) compositeLegend(lg, state.cfg);
+  const { rows: lrows, notes } = legend ? legendRows(lg) : { rows: [], notes: [] }, bars = lrows.map(r => r.bar);
+  const probe = document.createElement("canvas").getContext("2d"); probe.font = `20px ${FONT}`;
+  const noteLines = notes.flatMap(n => wrapText(probe, n, LW));
+  const gridW = cols * tw + (cols - 1) * GAP, headH = 110, gridH = rows * th + (rows - 1) * GAP;
+  const TW = M * 2 + gridW + (legend ? LGAP + LW : 0), H = M + headH + gridH + (footer ? 70 : 30);
   const cv = document.createElement("canvas"); cv.width = TW; cv.height = H; const g = cv.getContext("2d");
   g.fillStyle = "#fff"; g.fillRect(0, 0, TW, H);
   g.fillStyle = "#1b1f24"; g.font = `700 40px ${FONT}`; g.fillText(head.vt, M, M + 36);
   g.font = `26px ${FONT}`; g.fillStyle = "#5d6670"; g.fillText(`${head.kd} · ${head.run}`, M, M + 80);
   tiles.forEach((t, i) => { g.drawImage(t, M + (i % cols) * (tw + GAP), M + headH + Math.floor(i / cols) * (th + GAP)); });
-  let y = M + headH + rows * th + (rows - 1) * GAP + 30; const gw = TW - 2 * M;
+  const lx = M + gridW + LGAP; let y = M + headH + 6;
   bars.forEach((b, i) => {
-    g.imageSmoothingEnabled = false; g.drawImage(b, M, y, gw, 20); g.imageSmoothingEnabled = true; g.strokeStyle = "#c9ced6"; g.strokeRect(M + 0.5, y + 0.5, gw - 1, 19);
-    g.font = `22px ${FONT}`; g.fillStyle = "#5d6670"; g.textAlign = "left"; g.fillText(lrows[i].left, M, y + 44); g.textAlign = "right"; g.fillText(lrows[i].right, M + gw, y + 44); g.textAlign = "left"; y += 62;
+    g.imageSmoothingEnabled = false; g.drawImage(b, lx, y, LW, 20); g.imageSmoothingEnabled = true; g.strokeStyle = "#c9ced6"; g.lineWidth = 1; g.strokeRect(lx + 0.5, y + 0.5, LW - 1, 19);
+    g.font = `22px ${FONT}`; g.fillStyle = "#5d6670"; g.textAlign = "left"; g.fillText(lrows[i].left, lx, y + 48); g.textAlign = "right"; g.fillText(lrows[i].right, lx + LW, y + 48); g.textAlign = "left"; y += 84;
   });
-  g.font = `20px ${FONT}`; g.fillStyle = "#5d6670"; for (const n of notes) { y += 30; g.fillText(n, M, y); }
-  if (footer) g.fillText(`Visor de datos UKV · Datos: Met Office, modelo UKV 2 km (CC BY-SA 4.0), sin garantía · Generado ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`, M, H - 24);
+  g.font = `20px ${FONT}`; g.fillStyle = "#5d6670"; y += 10; for (const line of noteLines) { g.fillText(line, lx, y); y += 28; }
+  if (footer) g.fillText(`Visor de datos UKV · Datos: Met Office, modelo UKV 2 km (CC BY-SA 4.0), sin garantía · Generado ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`, M, H - 28);
   return cv;
 }
 const liveMosaicHead = () => { const h = $("mosaicHead"); return { vt: h.querySelector(".vt")?.textContent ?? "", kd: h.querySelector(".kd")?.textContent ?? "", run: h.querySelector(".run")?.textContent ?? "" }; };
