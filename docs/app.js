@@ -165,12 +165,12 @@ function compute(cfg, SA, SB, orog) {
   if (kind === "composite" && cfg.comp === "snowlevel") { // lluvia y nieve (mm/h), cota de nieve (m s. n. m.) y suelo bajo 0 °C de bulbo húmedo
     const rain = new Float32Array(n), snow = new Float32Array(n), a = new Float32Array(n), cota = new Float32Array(n), agl = SA.cota.data;
     for (let i = 0; i < n; i++) { rain[i] = SA.rain.data[i] * 3.6e6; snow[i] = SA.snow.data[i] * 3.6e6; a[i] = rain[i] + snow[i]; cota[i] = agl[i] + (orog ? orog[i] : 0); }
-    return { kind, comp: "snowlevel", grid, a, b: null, diff: null, rain, snow, cota, agl };
+    return { kind, comp: "snowlevel", grid, a, b: null, diff: null, rain, snow, cota, agl, fv: cota };
   }
   if (kind === "composite" && cfg.comp === "windgust") { // racha máxima (mph), viento medio (flechas) y presión (hPa)
     const gust = new Float32Array(n), spd = new Float32Array(n), pm = new Float32Array(n);
     for (let i = 0; i < n; i++) { gust[i] = SA.gust.data[i] * 2.23694; spd[i] = SA.speed.data[i] * 2.23694; pm[i] = SA.pm.data[i] * 0.01; }
-    return { kind, comp: "windgust", grid, a: gust, b: null, diff: null, gust, spd, pm, wind: true, rawA: SA.speed.data, rawB: null, dirA: SA.dir.data, dirB: null };
+    return { kind, comp: "windgust", grid, a: gust, b: null, diff: null, fv: gust, gust, spd, pm, wind: true, rawA: SA.speed.data, rawB: null, dirA: SA.dir.data, dirB: null };
   }
   if (kind === "composite") { // nubes bajas/medias/altas, lluvia y nieve (mm/h de agua equivalente) y presión (hPa): ver compositeImage
     const rain = new Float32Array(n), snow = new Float32Array(n), a = new Float32Array(n), pm = new Float32Array(n);
@@ -451,7 +451,7 @@ async function updateMosaic(c, token) {
     const fill = (ctx, i) => {
       const t = c.tA + tl[i] * HOUR, meta = { a: { run: `salida ${shortStamp(c.tA)}`, fc: fcText(c.tA, tl[i]), tileLabel: tileLabel(t) } };
       const layers = compute(cfg, sets[i], null, state.orog);
-      if (ctx) Object.assign(ctx, { cfg, layers, meta, images: {}, arrowCache: new Map(), contourCache: {}, marksCache: {}, shown: { a: true, b: false, diff: false } });
+      if (ctx) Object.assign(ctx, { cfg, layers, meta, filter: state.filter, images: {}, arrowCache: new Map(), contourCache: {}, marksCache: {}, shown: { a: true, b: false, diff: false } });
       else { state.cfg = cfg; state.layers = layers; state.meta = meta; state.images = {}; state.arrowCache.clear(); state.contourCache = {}; state.marksCache = {}; }
     };
     fill(null, 0); state.tiles.forEach((ctx, i) => fill(ctx, i + 1));
@@ -753,7 +753,7 @@ function activeItems() {
   if (state.scope !== "view") add("vista", `ámbito: ${SCOPES[state.scope].toLowerCase()}`, () => fire("scope", "view"));
   for (const w of state.dual ? [0, 1] : [0]) {
     const t = describeFilter(w);
-    if (t) add("filtros", `${state.dual ? `mapa ${w + 1}: ` : ""}valor ${t}`, () => { setFilterOf(w, { op: "none", v1: NaN, v2: NaN }); syncFilterUI(w); applyFilter(); });
+    if (t) add("filtros", `${state.dual ? `mapa ${w + 1}: ` : ""}${cfgOf(w).comp === "windgust" ? "racha" : cfgOf(w).comp === "snowlevel" ? "cota" : "valor"} ${t}`, () => { setFilterOf(w, { op: "none", v1: NaN, v2: NaN }); syncFilterUI(w); applyFilter(); });
   }
   if (state.surface !== "all") add("filtros", state.surface === "land" ? "solo tierra" : "solo mar", () => { state.surface = "all"; applyElev(); });
   const { min, max } = state.elev, a = Number.isFinite(min), b = Number.isFinite(max);
@@ -844,14 +844,14 @@ function drawPanel(p) {
   // Título y leyenda
   const meta = state.meta[p.kind] ?? { run: "", fc: "" };
   const ft = filterText(), et = elevText();
-  const flt = [ft && `${p.kind === "diff" ? "valor en alguna salida" : "valor"} ${ft}`, et].filter(Boolean).join(" · ");
+  const flt = [ft && `${p.kind === "diff" ? "valor en alguna salida" : cfg.comp === "windgust" ? "racha" : cfg.comp === "snowlevel" ? "cota" : "valor"} ${ft}`, et].filter(Boolean).join(" · ");
   // línea 1: salida (o "última − anterior"); línea 2: alcance y fecha del pronóstico; línea 3 (reservada): filtros
   // nombre de la variable en grande (y, con una sola variable, qué mapa es: última salida, anterior, diferencia); modelo y salida; alcance y fecha
   const kindTxt = state.dual || cfg.static ? "" : panelName(p.kind), runTxt = meta.run.startsWith("UKV") ? meta.run : `UKV 2 km · ${meta.run}`;
   p.caption.innerHTML = `<span class="cap-t"><span class="vt">${cfg.label}</span>${kindTxt ? `<span class="kd">${kindTxt}</span>` : ""}</span>` +
     `<span class="run">${runTxt}</span><span class="fc">${meta.fc || "&nbsp;"}</span>` +
     // línea reservada aunque no haya filtro: así activarlo o quitarlo no desplaza los mapas
-    `<span class="flt">${flt ? `solo: ${flt}` : ""}</span>`;
+    `<span class="flt">${flt ? `${state.cfg.kind === "composite" ? "resaltado" : "solo"}: ${flt}` : ""}</span>`;
   drawLegend(p, cfg, L, img);
   for (const t of [gridNote, contourNote, marksNote]) if (t) { const n = document.createElement("span"); n.className = "note"; n.textContent = t; p.legend.append(n); }
 }
@@ -878,7 +878,7 @@ const SNOWTINT = { dark: [150, 205, 255], light: [120, 175, 230] };
 function snowLevelImage(L) {
   compLuts ??= { rain: lut(RAIN_STOPS), snow: lut(SNOW_STOPS) };
   const { nx, ny } = L.grid, img = new ImageData(nx, ny), px = img.data, em = state.cellMask, land = state.land, light = state.cfg?.style === "light";
-  const base = baseColor(light), tint = SNOWTINT[light ? "light" : "dark"];
+  const base = baseColor(light), tint = SNOWTINT[light ? "light" : "dark"], fm = filterMatcher();
   const lutIdx = (v, [lo, hi]) => Math.round(255 * Math.log(Math.min(hi, Math.max(lo, v)) / lo) / Math.log(hi / lo)) * 4;
   for (let r = 0; r < ny; r++) {
     const j = ny - 1 - r;
@@ -892,17 +892,19 @@ function snowLevelImage(L) {
         const t = lutIdx(v, range), al = Math.min(0.97, Math.max(0.6, 0.6 + v / 3));
         R = R * (1 - al) + lutArr[t] * al; G = G * (1 - al) + lutArr[t + 1] * al; B = B * (1 - al) + lutArr[t + 2] * al;
       }
+      if (fm && !fm(L.fv[k])) { const d = DIM; R = R * (1 - d) + br * d; G = G * (1 - d) + bg * d; B = B * (1 - d) + bb * d; } // el filtro atenúa lo que no cumple
       const o = (r * nx + i) * 4; px[o] = R; px[o + 1] = G; px[o + 2] = B; px[o + 3] = 255;
     }
   }
   const off = document.createElement("canvas"); off.width = nx; off.height = ny; off.getContext("2d").putImageData(img, 0, 0);
   return off;
 }
+const DIM = 0.8; // cuánto se atenúa (hacia el fondo) una celda que no cumple el filtro de valores
 const GUST_STOPS = ["#ffe9a8", "#ffcf5c", "#f59e3a", "#e4572e", "#c42a4f", "#8a1f7a", "#4a1a80"], GUST_RANGE = [15, 80];
 function windGustImage(L) {
   compLuts ??= { rain: lut(RAIN_STOPS), snow: lut(SNOW_STOPS) };
   compLuts.gust ??= lut(GUST_STOPS);
-  const { nx, ny } = L.grid, img = new ImageData(nx, ny), px = img.data, em = state.cellMask, light = state.cfg?.style === "light", base = baseColor(light), [glo, ghi] = GUST_RANGE;
+  const { nx, ny } = L.grid, img = new ImageData(nx, ny), px = img.data, em = state.cellMask, light = state.cfg?.style === "light", base = baseColor(light), [glo, ghi] = GUST_RANGE, fm = filterMatcher();
   for (let r = 0; r < ny; r++) {
     const j = ny - 1 - r;
     for (let i = 0; i < nx; i++) {
@@ -913,6 +915,7 @@ function windGustImage(L) {
         const t = Math.round(255 * Math.min(1, (v - glo) / (ghi - glo))) * 4, al = Math.min(0.92, 0.45 + (v - glo) / 60);
         R = R * (1 - al) + compLuts.gust[t] * al; G = G * (1 - al) + compLuts.gust[t + 1] * al; B = B * (1 - al) + compLuts.gust[t + 2] * al;
       }
+      if (fm && !fm(L.fv[k])) { const d = DIM; R = R * (1 - d) + br * d; G = G * (1 - d) + bg * d; B = B * (1 - d) + bb * d; }
       const o = (r * nx + i) * 4; px[o] = R; px[o + 1] = G; px[o + 2] = B; px[o + 3] = 255;
     }
   }
@@ -1030,7 +1033,7 @@ function contourData(src, cs) {
 function drawContours(ctx, p, crop, f, dpr, ink, ring, cs) {
   const L = state.layers, g = L.grid, { cfg, overlay } = cs, { step, major } = cfg.contour;
   const src = p.kind === "b" ? "b" : "a", cd = contourData(src, cs);
-  const m = filterMatcher(), em = state.cellMask;
+  const m = cs.comp ? null : filterMatcher(), em = state.cellMask;
   // el filtro de valores es el del mapa: las isolíneas (también las de otra variable) solo donde el mapa se pinta por el filtro
   const mine = p.kind === "b" ? L.b : L.a, other = p.kind === "diff" ? L.b : null;
   const ok = k => (!em || em[k] === 1) && (!m || m(mine[k]) || (other && m(other[k])));
@@ -1273,7 +1276,7 @@ function drawArrows(ctx, which, color, width, crop, f, dpr, cssW) {
     state.arrowCache.set(key, arrowField(g, which === "A" ? L.rawA : L.rawB, which === "A" ? L.dirA : L.dirB, step));
   }
   const maxLen = ARROWS.spacing * 0.95 * dpr, minLen = ARROWS.minLen * dpr;
-  const path = new Path2D(), m = filterMatcher(), vf = state.cfg.viewFactor ?? 1, em = state.cellMask;
+  const path = new Path2D(), m = L.kind === "composite" ? null : filterMatcher(), vf = state.cfg.viewFactor ?? 1, em = state.cellMask; // en los compuestos el filtro solo atenúa el color
   for (const a of state.arrowCache.get(key)) {
     if (m && !m(a.s * vf)) continue;
     if (state.cfg.minValue != null && a.s * vf < state.cfg.minValue) continue;
@@ -1617,7 +1620,7 @@ const setFilterOf = (w, f) => { if (w) state.sec.filter = f; else state.filter =
 // Refleja el filtro en los controles: unidad, paso, atajos de la variable y qué entradas están activas.
 function syncFilterUI(w = 0) {
   const ids = FUI[w], cfg = cfgOf(w), f = filterOf(w), step = Math.pow(10, -cfg.decimals);
-  $(ids.op).value = f.op; $(ids.op).disabled = !!cfg.single && cfg.kind === "composite"; // los compuestos no tienen filtro de valores
+  $(ids.op).value = f.op; $(ids.op).disabled = cfg.kind === "composite" && !cfg.filterable; // «Nubes, lluvia y nieve» no tiene filtro de valores
   $(ids.unit).textContent = cfg.viewUnit ?? cfg.unit;
   for (const [id, v, on] of [[ids.v1, f.v1, f.op !== "none"], [ids.v2, f.v2, f.op === "between"]]) {
     const el = $(id);
@@ -1633,6 +1636,7 @@ function syncFilterUI(w = 0) {
 // Aplica el filtro: no hay que descargar nada, solo repintar mapas, flechas y estadísticas.
 function applyFilter() {
   state.images = {}; state.marksCache = {}; state.sec.images = {}; state.sec.marksCache = {};
+  for (const t of state.tiles) { t.filter = state.filter; t.images = {}; } // los recuadros del mosaico comparten el filtro
   if (!state.layers) return;
   drawAll();
   drawStats(state.cfg, state.layers);
@@ -1956,7 +1960,7 @@ async function composeAllMosaics() {
     const worker = async () => { while (queue.length) { const i = queue.shift(); sets[i] = await loadSet(c.tA, tl[i], cfg); setProgress(`Exportando mosaico ${k + 1}/${ns.length}: descargando ${++done}/${MOSAIC_N}…`); } };
     await Promise.all([worker(), worker()]);
     const ctxs = tl.map((l, i) => { const x = newCtx(), t = c.tA + l * HOUR;
-      Object.assign(x, { cfg, layers: compute(cfg, sets[i], null, state.orog), meta: { a: { run: `salida ${shortStamp(c.tA)}`, fc: fcText(c.tA, l), tileLabel: tileLabel(t) } }, images: {}, arrowCache: new Map(), contourCache: {}, marksCache: {}, shown: { a: true, b: false, diff: false } }); return x; });
+      Object.assign(x, { cfg, filter: state.filter, layers: compute(cfg, sets[i], null, state.orog), meta: { a: { run: `salida ${shortStamp(c.tA)}`, fc: fcText(c.tA, l), tileLabel: tileLabel(t) } }, images: {}, arrowCache: new Map(), contourCache: {}, marksCache: {}, shown: { a: true, b: false, diff: false } }); return x; });
     const cvs = mosaicTileCanvases(ctxs);
     pages.push({ cvs, head: { vt: cfg.label, kd: `Mosaico ${n}/3`, run: `UKV 2 km · salida ${shortStamp(c.tA)} · ${fcText(c.tA, tl[0])} → ${fcText(c.tA, tl[MOSAIC_N - 1])}` }, last: k === ns.length - 1 });
   }

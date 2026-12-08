@@ -49,7 +49,7 @@
     "Variable del mapa 1": "Map 1 variable", "Variable del mapa 2": "Map 2 variable", "Variable de las isolíneas": "Contour variable",
     "Última salida": "Latest run", "Salida anterior (−12 h)": "Previous run (−12 h)", "Misma salida, 1 día antes (−24 h)": "Same run, 1 day earlier (−24 h)",
     "Salida anterior": "Previous run", "Comparar con": "Compare with",
-    "Fotogramas del deslizador": "Slider frames", "Todos los disponibles": "All available", "Cada": "Every", "solo:": "only:", "valor en alguna salida": "value in either run", "Sí": "Yes",
+    "Fotogramas del deslizador": "Slider frames", "Todos los disponibles": "All available", "Cada": "Every", "solo:": "only:", "resaltado:": "highlighted:", "racha": "gust", "cota": "snow level", "Cota <": "Snow level <", "valor en alguna salida": "value in either run", "Sí": "Yes",
     "Mapas a mostrar": "Maps to show", "Mapas": "Maps",
     "Mosaico (6 recuadros cada 3 h)": "Mosaic (6 tiles every 3 h)", "Mosaico de 6 recuadros": "6-tile mosaic",
     "Desde el alcance del deslizador": "From the slider's lead time",
