@@ -145,6 +145,19 @@
     "Temperatura y nubosidad": "Temperature and cloud cover", "Viento y presión": "Wind and pressure", "Presión con altas y bajas": "Pressure with highs and lows",
     "Lluvia 6 h y viento": "6 h rain and wind", "Precipitación e isobaras": "Precipitation and isobars", "Nieve y cota": "Snow and snow level",
     "Niebla y visibilidad": "Fog and visibility", "Tmáx / Tmín de 6 h": "6 h Tmax / Tmin",
+    "Nieve y cota de nieve (fondo claro)": "Snow and snow level (light background)", "Nieve y cota de nieve": "Snow and snow level",
+    "Viento y rachas (fondo claro)": "Wind and gusts (light background)", "Viento y rachas": "Wind and gusts",
+    "Escalas logarítmicas; solo se pinta desde 0,1 mm/h. Líneas azules: cota de nieve (0 °C de bulbo húmedo, m sobre el nivel del mar) cada 200 m. Tinte celeste en tierra: el suelo está por debajo de 0 °C de bulbo húmedo (nieve posible a nivel del suelo).":
+      "Logarithmic scales; only painted from 0.1 mm/h. Blue lines: snow level (0 °C wet-bulb, m above sea level) every 200 m. Light-blue tint on land: the ground is below 0 °C wet-bulb (snow possible at ground level).",
+    "Tierra crema y mar azulado; el relieve oscurece algo la tierra.": "Cream land and bluish sea; terrain darkens the land slightly.",
+    "Mar oscuro y tierra gris, algo más clara en lo alto.": "Dark sea and grey land, slightly lighter on high ground.",
+    "Colores: racha máxima de la hora previa (de las 3 h previas desde +57 h), solo desde 15 mph. Flechas: viento medio a 10 m, hacia donde sopla; longitud ∝ velocidad. Líneas: isobaras cada 4 hPa.":
+      "Colours: maximum gust of the previous hour (previous 3 h from +57 h), only from 15 mph. Arrows: mean wind at 10 m, towards where it blows; length ∝ speed. Lines: isobars every 4 hPa.",
+    "Cota de nieve (0 °C de bulbo húmedo) cada 200 m": "Snow level (0 °C wet-bulb) every 200 m",
+    "Tierra bajo 0 °C de bulbo húmedo": "Land below 0 °C wet-bulb", "Cota de nieve (resto de la tierra)": "Snow level (rest of the land)",
+    "Racha · máximo": "Gust · maximum", "Viento medio · máximo": "Mean wind · maximum", "Racha ≥": "Gust ≥", "Racha máx.": "Max. gust", "racha ≥": "gust ≥",
+    "Racha": "Gust", "Viento medio": "Mean wind", "Cota de nieve": "Snow level",
+    "viento medio — hacia donde sopla; longitud ∝ velocidad (máx.": "mean wind — towards where it blows; length ∝ speed (max.",
     "La misma variable del mapa": "Same variable as the map",
     // Exportación
     "Visor de datos UKV · Datos: Met Office, modelo UKV 2 km (CC BY-SA 4.0), sin garantía · Generado": "UKV data viewer · Data: Met Office, UKV 2 km model (CC BY-SA 4.0), no warranty · Generated",

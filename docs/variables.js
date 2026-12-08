@@ -27,7 +27,8 @@
 //                     línea es más gruesa y lleva el valor escrito; `range` = niveles solo dentro de [min, max] (por defecto, el rango de color); `smooth` = pasadas de suavizado previas (por defecto 1); `minSegs` = se descartan las líneas con menos segmentos (ruido).
 //   single            true: solo la última salida (sin salida anterior ni diferencia), como los mapas compuestos.
 //   style             (compuestos) "dark" (por defecto) o "light": fondo oscuro con nubes en grises, o fondo claro con nubes en grises más oscuras.
-//   kind "composite": mapa compuesto de varios campos (files: {low, mid, high, rain, snow, pm}); se dibuja con un código propio (app.js).
+//   kind "composite": mapa compuesto de varios campos; `comp` elige cuál ("cloudrain" por defecto, "snowlevel", "windgust") y `files` sus ficheros
+//                     (un fichero puede ser {hourly, block}, como fileByLead); se dibuja con un código propio (app.js).
 //   static            true: no varía con la salida ni con el alcance (p. ej. el relieve). Se muestra solo en bruto,
 //                     sin comparación, y se lee siempre del alcance 0.
 //   range             Rango FIJO [min, max] de los mapas de cada salida, en la unidad mostrada (viewUnit para el viento).
@@ -139,6 +140,31 @@ export const VARIABLES = {
     files: { low: "cloud_amount_of_low_cloud", mid: "cloud_amount_of_medium_cloud", high: "cloud_amount_of_high_cloud",
              rain: "rainfall_rate", snow: "snowfall_rate", pm: "pressure_at_mean_sea_level" },
     unit: "mm/h", factor: 3.6e6, offset: 0, decimals: 2, range: [0, 16], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "radar", diff: "azul-rojo" },
+  },
+
+  comp_snowlevel: {
+    style: "dark", comp: "snowlevel",
+    label: "Nieve y cota de nieve", group: "comp", kind: "composite", single: true, leads: "std",
+    files: { rain: "rainfall_rate", snow: "snowfall_rate", cota: "height_AGL_at_wet_bulb_freezing_level" },
+    unit: "mm/h", factor: 3.6e6, offset: 0, decimals: 2, range: [0, 16], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "radar", diff: "azul-rojo" },
+  },
+  comp_snowlevel_light: {
+    style: "light", comp: "snowlevel",
+    label: "Nieve y cota de nieve (fondo claro)", group: "comp", kind: "composite", single: true, leads: "std",
+    files: { rain: "rainfall_rate", snow: "snowfall_rate", cota: "height_AGL_at_wet_bulb_freezing_level" },
+    unit: "mm/h", factor: 3.6e6, offset: 0, decimals: 2, range: [0, 16], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "radar", diff: "azul-rojo" },
+  },
+  comp_windgust: {
+    style: "dark", comp: "windgust",
+    label: "Viento y rachas", group: "comp", kind: "composite", single: true, leads: "std", minLead: 1,
+    files: { gust: { hourly: "wind_gust_at_10m_max-PT01H", block: "wind_gust_at_10m_max-PT03H" }, speed: "wind_speed_at_10m", dir: "wind_direction_at_10m", pm: "pressure_at_mean_sea_level" },
+    unit: "mph", factor: 2.23694, offset: 0, decimals: 1, viewUnit: "mph", viewFactor: 2.23694, viewDecimals: 1, range: [0, 80], diffScale: 10, thresh: 10, pos: "", neg: "", palette: { map: "plasma", diff: "prgn" },
+  },
+  comp_windgust_light: {
+    style: "light", comp: "windgust",
+    label: "Viento y rachas (fondo claro)", group: "comp", kind: "composite", single: true, leads: "std", minLead: 1,
+    files: { gust: { hourly: "wind_gust_at_10m_max-PT01H", block: "wind_gust_at_10m_max-PT03H" }, speed: "wind_speed_at_10m", dir: "wind_direction_at_10m", pm: "pressure_at_mean_sea_level" },
+    unit: "mph", factor: 2.23694, offset: 0, decimals: 1, viewUnit: "mph", viewFactor: 2.23694, viewDecimals: 1, range: [0, 80], diffScale: 10, thresh: 10, pos: "", neg: "", palette: { map: "plasma", diff: "prgn" },
   },
 
   orog: {
