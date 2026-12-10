@@ -388,3 +388,10 @@ Del documento «Mejoras» (14 ideas) se hace primero lo más sencillo:
 - Fichero extra `snow_depth_water_equivalent` (m de agua equivalente, ligero; existe en todos los alcances, probado a +15 y +60 h). Se muestra en mm de agua equivalente (no es espesor de nieve: ~10× en nieve fresca).
 - Dibujo: sobre la tierra (no el mar), desde 1 mm, tinte blanco azulado (oscuro) o azul (claro) cuya intensidad crece en escala logarítmica hasta 100 mm; va bajo la lluvia/nieve que cae, junto al tinte de suelo bajo 0 °C de bulbo húmedo.
 - Estadísticas (% de área ≥ 1 mm, máximo con su posición), tooltip y nota de leyenda. El filtro sigue actuando sobre la cota.
+
+## Compuesto «Helada por radiación» (10 dic)
+
+- Ficheros: `temperature_at_screen_level`, `cloud_amount_of_total_cloud` y `wind_speed_at_10m` (ligeros).
+- Color = temperatura a 1,5 m solo por debajo de 4 °C (4 → −12 °C, de azul pálido a violeta/magenta). Opacidad = favorabilidad radiativa: producto de «cielo despejado» (1 con ≤ 25 % de nubes, 0 con ≥ 65 %) y «calma» (1 con ≤ 5,5 mph, 0 con ≥ 13 mph). Así se distingue la helada con cielo despejado y calma (opaca) de la que viene con nubes o viento (tenue).
+- «Helada radiativa» (estadística y tooltip) = T < 0 °C con favorabilidad ≥ 50 %. Es una heurística sobre campos del modelo, no una variable del Met Office; la helada en el suelo puede darse con 2–3 °C a 1,5 m (por eso se pinta hasta 4 °C y hay estadística < 2 °C).
+- Filtro de valores (atenuar) sobre la temperatura; atajos T < 2, < 0, < −5 °C. Variantes oscuro/claro y favorito «Helada por radiación». Sin isolíneas ni flechas.
