@@ -2157,7 +2157,7 @@ async function composeAllMosaics() {
     const cvs = mosaicTileCanvases(ctxs);
     pages.push({ cvs, head: { vt: cfg.label, kd: `Mosaico ${n}/3`, run: `UKV 2 km · salida ${shortStamp(c.tA)} · ${fcText(c.tA, tl[0])} → ${fcText(c.tA, tl[MOSAIC_N - 1])}` }, last: k === ns.length - 1 });
   }
-  return { pages: pages.map(p => composeMosaicExport(p.cvs, p.head, { legend: true, footer: true })), skipped: [1, 2, 3].filter(n => !ns.includes(n)) };
+  return { pages: pages.map(p => composeMosaicExport(p.cvs, p.head, { legend: !!cfg.comp && cfg.comp !== "cloudrain", footer: true })), skipped: [1, 2, 3].filter(n => !ns.includes(n)) };
 }
 async function exportAllMosaics(format) {
   const btn = $(format === "png" ? "mosaicPng3" : "mosaicPdf3"), old = btn.textContent; btn.textContent = "…"; $("mosaicexp").querySelectorAll("button").forEach(b => { b.disabled = true; });
