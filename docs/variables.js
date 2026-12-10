@@ -28,8 +28,8 @@
 //   filterable        (compuestos) true: el filtro de valores atenúa (no oculta) las celdas que no lo cumplen; actúa sobre la racha (viento) o la cota (nieve).
 //   single            true: solo la última salida (sin salida anterior ni diferencia), como los mapas compuestos.
 //   style             (compuestos) "dark" (por defecto) o "light": fondo oscuro con nubes en grises, o fondo claro con nubes en grises más oscuras.
-//   kind "composite": mapa compuesto de varios campos; `comp` elige cuál ("cloudrain" por defecto, "snowlevel", "windgust") y `files` sus ficheros
-//                     (un fichero puede ser {hourly, block}, como fileByLead); se dibuja con un código propio (app.js).
+//   kind "composite": mapa compuesto de varios campos; `comp` elige cuál ("cloudrain" por defecto, "snowlevel", "windgust", "storms") y `files` sus ficheros
+//                     (un fichero puede ser {hourly, block, from}, como fileByLead; block null = sin fichero desde +57 h; from = primer alcance); se dibuja con un código propio (app.js).
 //   static            true: no varía con la salida ni con el alcance (p. ej. el relieve). Se muestra solo en bruto,
 //                     sin comparación, y se lee siempre del alcance 0.
 //   range             Rango FIJO [min, max] de los mapas de cada salida, en la unidad mostrada (viewUnit para el viento).
@@ -168,6 +168,19 @@ export const VARIABLES = {
     unit: "mph", factor: 2.23694, offset: 0, decimals: 1, viewUnit: "mph", viewFactor: 2.23694, viewDecimals: 1, range: [0, 80], diffScale: 10, thresh: 10, pos: "", neg: "", palette: { map: "plasma", diff: "prgn" }, filterable: true,
   },
 
+  comp_storms: {
+    style: "dark", comp: "storms",
+    label: "Tormentas", group: "comp", kind: "composite", single: true, leads: "std",
+    files: { cape: "CAPE_most_unstable_below_500hPa", rain: "rainfall_rate", hail: "hail_fall_rate", light: { hourly: "lightning_flash_accumulation-PT01H", block: null, from: 1 } },
+    unit: "J/kg", factor: 1, offset: 0, decimals: 0, range: [0, 2500], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "plasma", diff: "azul-rojo" }, filterable: true,
+  },
+  comp_storms_light: {
+    style: "light", comp: "storms",
+    label: "Tormentas (fondo claro)", group: "comp", kind: "composite", single: true, leads: "std",
+    files: { cape: "CAPE_most_unstable_below_500hPa", rain: "rainfall_rate", hail: "hail_fall_rate", light: { hourly: "lightning_flash_accumulation-PT01H", block: null, from: 1 } },
+    unit: "J/kg", factor: 1, offset: 0, decimals: 0, range: [0, 2500], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "plasma", diff: "azul-rojo" }, filterable: true,
+  },
+
   orog: {
     label: "Altura del terreno", group: "terrain", file: "height_of_orography", leads: "any", static: true,
     unit: "m", factor: 1, offset: 0, decimals: 0, diffScale: 100, range: [0, 1000], thresh: 100,
@@ -291,8 +304,9 @@ const FILTER_PRESETS = {
   precip: [{ label: "> 0,1 mm/h", op: "gt", v: 0.1 }, { label: "> 1 mm/h", op: "gt", v: 1 }, { label: "> 4 mm/h (fuerte)", op: "gt", v: 4 }],
 };
 const GUST_PRESETS = [{ label: "> 30 mph", op: "gt", v: 30 }, { label: "> 40 mph", op: "gt", v: 40 }, { label: "> 50 mph", op: "gt", v: 50 }, { label: "> 60 mph", op: "gt", v: 60 }];
+const CAPE_PRESETS = [{ label: "CAPE > 250", op: "gt", v: 250 }, { label: "CAPE > 500", op: "gt", v: 500 }, { label: "CAPE > 1000", op: "gt", v: 1000 }, { label: "CAPE > 2000", op: "gt", v: 2000 }];
 const COTA_PRESETS = [{ label: "Cota < 300 m", op: "lt", v: 300 }, { label: "Cota < 600 m", op: "lt", v: 600 }, { label: "Cota < 1000 m", op: "lt", v: 1000 }];
-Object.assign(FILTER_PRESETS, { comp_windgust: GUST_PRESETS, comp_windgust_light: GUST_PRESETS, comp_snowlevel: COTA_PRESETS, comp_snowlevel_light: COTA_PRESETS });
+Object.assign(FILTER_PRESETS, { comp_windgust: GUST_PRESETS, comp_windgust_light: GUST_PRESETS, comp_snowlevel: COTA_PRESETS, comp_snowlevel_light: COTA_PRESETS, comp_storms: CAPE_PRESETS, comp_storms_light: CAPE_PRESETS });
 for (const [k, presets] of Object.entries(FILTER_PRESETS)) VARIABLES[k].filterPresets = presets;
 
 // Isolíneas (opcionales en el visor): equidistancia y cada cuántas líneas hay una principal con etiqueta.

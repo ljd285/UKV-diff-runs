@@ -149,13 +149,15 @@ async function loadSet(cycleT, lead, cfg) {
   if (cfg.accum) return loadAccum(cycleT, lead, cfg);
   // fileByLead: el nombre del fichero cambia con el alcance (PT01H hasta +54 h, PT03H desde +57 h)
   const files = cfg.files ?? { main: cfg.fileByLead ? (lead <= 54 ? cfg.fileByLead.hourly : cfg.fileByLead.block) : cfg.file };
-  const entries = await Promise.all(Object.entries(files).map(async ([k, f]) => [k, await loadField(cycleT, lead, typeof f === "object" ? (lead <= 54 ? f.hourly : f.block) : f)]));
+  const nameOf = f => typeof f === "object" ? (lead < (f.from ?? 0) ? null : lead <= 54 ? f.hourly : f.block) : f; // null: ese campo no existe en este alcance
+  const entries = await Promise.all(Object.entries(files).map(async ([k, f]) => [k, nameOf(f) == null ? null : await loadField(cycleT, lead, nameOf(f))]));
   return Object.fromEntries(entries);
 }
 
 // ---------- Cálculo de capas ----------
 // Devuelve, en la unidad mostrada: a (campo de la última salida) y, si hay salida anterior (SB), b y diff (diferencia).
 // Para el viento añade dirección/velocidad crudas, de las que salen las flechas.
+const FLASH_MIN = 0.02; // destellos por km² y hora a partir de los cuales se marca una celda
 function compute(cfg, SA, SB, orog) {
   const kind = cfg.kind ?? "scalar";
   const grid = (SA.main ?? SA.speed ?? SA.low ?? SA.rain);
@@ -166,6 +168,14 @@ function compute(cfg, SA, SB, orog) {
     const rain = new Float32Array(n), snow = new Float32Array(n), a = new Float32Array(n), cota = new Float32Array(n), agl = SA.cota.data;
     for (let i = 0; i < n; i++) { rain[i] = SA.rain.data[i] * 3.6e6; snow[i] = SA.snow.data[i] * 3.6e6; a[i] = rain[i] + snow[i]; cota[i] = agl[i] + (orog ? orog[i] : 0); }
     return { kind, comp: "snowlevel", grid, a, b: null, diff: null, rain, snow, cota, agl, fv: cota };
+  }
+  if (kind === "composite" && cfg.comp === "storms") { // CAPE (J/kg), lluvia y granizo (mm/h) y rayos (destellos por km² y hora)
+    const rain = new Float32Array(n), hail = new Float32Array(n), flash = new Float32Array(n), cells = [];
+    for (let i = 0; i < n; i++) {
+      rain[i] = SA.rain.data[i] * 3.6e6; hail[i] = SA.hail.data[i] * 3.6e6;
+      if (SA.light) { flash[i] = SA.light.data[i] * 1e6; if (flash[i] >= FLASH_MIN) cells.push(i); }
+    }
+    return { kind, comp: "storms", grid, a: SA.cape.data, b: null, diff: null, fv: SA.cape.data, cape: SA.cape.data, rain, hail, flash, flashCells: cells, noFlash: !SA.light };
   }
   if (kind === "composite" && cfg.comp === "windgust") { // racha máxima (mph), viento medio (flechas) y presión (hPa)
     const gust = new Float32Array(n), spd = new Float32Array(n), pm = new Float32Array(n);
@@ -753,7 +763,7 @@ function activeItems() {
   if (state.scope !== "view") add("vista", `ámbito: ${SCOPES[state.scope].toLowerCase()}`, () => fire("scope", "view"));
   for (const w of state.dual ? [0, 1] : [0]) {
     const t = describeFilter(w);
-    if (t) add("filtros", `${state.dual ? `mapa ${w + 1}: ` : ""}${cfgOf(w).comp === "windgust" ? "racha" : cfgOf(w).comp === "snowlevel" ? "cota" : "valor"} ${t}`, () => { setFilterOf(w, { op: "none", v1: NaN, v2: NaN }); syncFilterUI(w); applyFilter(); });
+    if (t) add("filtros", `${state.dual ? `mapa ${w + 1}: ` : ""}${cfgOf(w).comp === "windgust" ? "racha" : cfgOf(w).comp === "snowlevel" ? "cota" : cfgOf(w).comp === "storms" ? "CAPE" : "valor"} ${t}`, () => { setFilterOf(w, { op: "none", v1: NaN, v2: NaN }); syncFilterUI(w); applyFilter(); });
   }
   if (state.surface !== "all") add("filtros", state.surface === "land" ? "solo tierra" : "solo mar", () => { state.surface = "all"; applyElev(); });
   const { min, max } = state.elev, a = Number.isFinite(min), b = Number.isFinite(max);
@@ -820,6 +830,7 @@ function drawPanel(p) {
     if (p.kind !== "a" && L.rawB) drawArrows(ctx, "B", st.B, 1.8, crop, f, dpr, cssW);
     if (p.kind !== "b") drawArrows(ctx, "A", st.A, 1.6, crop, f, dpr, cssW);
   }
+  if (L.comp === "storms") drawLightning(ctx, crop, f, dpr, cfg.style === "light");
   const gridNote = state.gridpts ? drawGridPoints(ctx, crop, f, dpr, cssW, ring, ink) : null;
   const cs = contourSource(), comp = cs?.comp, lightComp = comp && cfg.style === "light";
   const contourNote = (state.contours || comp) && cs ? drawContours(ctx, p, crop, f, dpr, comp ? (cs.edge ? (lightComp ? "29,39,51" : "255,255,255") : (lightComp ? "8,76,140" : "140,215,255")) : ink, comp ? (lightComp ? "#ffffff" : "#000000") : ring, cs) : null;
@@ -844,7 +855,7 @@ function drawPanel(p) {
   // Título y leyenda
   const meta = state.meta[p.kind] ?? { run: "", fc: "" };
   const ft = filterText(), et = elevText();
-  const flt = [ft && `${p.kind === "diff" ? "valor en alguna salida" : cfg.comp === "windgust" ? "racha" : cfg.comp === "snowlevel" ? "cota" : "valor"} ${ft}`, et].filter(Boolean).join(" · ");
+  const flt = [ft && `${p.kind === "diff" ? "valor en alguna salida" : cfg.comp === "windgust" ? "racha" : cfg.comp === "snowlevel" ? "cota" : cfg.comp === "storms" ? "CAPE" : "valor"} ${ft}`, et].filter(Boolean).join(" · ");
   // línea 1: salida (o "última − anterior"); línea 2: alcance y fecha del pronóstico; línea 3 (reservada): filtros
   // nombre de la variable en grande (y, con una sola variable, qué mapa es: última salida, anterior, diferencia); modelo y salida; alcance y fecha
   const kindTxt = state.dual || cfg.static ? "" : panelName(p.kind), runTxt = meta.run.startsWith("UKV") ? meta.run : `UKV 2 km · ${meta.run}`;
@@ -863,7 +874,7 @@ function drawPanel(p) {
 const RAIN_STOPS = ["#6fb7e8", "#3f7fe0", "#2e9e4f", "#9ed23a", "#f2e22e", "#f2902f", "#d8261d", "#8b1010"], RAIN_RANGE = [0.1, 16];
 const SNOW_STOPS = ["#ffe3ee", "#ffb3cf", "#ff6aa2", "#d6247b", "#7a1a8c", "#3d1580"], SNOW_RANGE = [0.1, 8];
 let compLuts;
-function compositeImage(L) { return L.comp === "snowlevel" ? snowLevelImage(L) : L.comp === "windgust" ? windGustImage(L) : cloudRainImage(L); }
+function compositeImage(L) { return L.comp === "storms" ? stormsImage(L) : L.comp === "snowlevel" ? snowLevelImage(L) : L.comp === "windgust" ? windGustImage(L) : cloudRainImage(L); }
 // Suelo (tierra/mar, con algo de relieve en tierra) común a los compuestos nuevos; devuelve [r,g,b] de la celda k.
 function baseColor(light) {
   const land = state.land, orog = state.orog;
@@ -898,6 +909,51 @@ function snowLevelImage(L) {
   }
   const off = document.createElement("canvas"); off.width = nx; off.height = ny; off.getContext("2d").putImageData(img, 0, 0);
   return off;
+}
+const CAPE_STOPS = ["#fff3a8", "#ffd54a", "#ff9f1c", "#f2541b", "#d1144a", "#8e24aa", "#4a148c"], CAPE_RANGE = [100, 2500], STORM_RAIN_MIN = 1, HAIL_MIN = 0.2;
+const capeT = v => Math.sqrt(Math.min(1, Math.max(0, (v - CAPE_RANGE[0]) / (CAPE_RANGE[1] - CAPE_RANGE[0])))); // escala de raíz cuadrada: separa mejor los valores bajos
+function stormsImage(L) {
+  compLuts ??= { rain: lut(RAIN_STOPS), snow: lut(SNOW_STOPS) };
+  compLuts.cape ??= lut(CAPE_STOPS);
+  const { nx, ny } = L.grid, img = new ImageData(nx, ny), px = img.data, em = state.cellMask, light = state.cfg?.style === "light", base = baseColor(light), fm = filterMatcher();
+  const rl = Math.log(16 / STORM_RAIN_MIN);
+  for (let r = 0; r < ny; r++) {
+    const j = ny - 1 - r;
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (em && !em[k]) continue;
+      const [br, bg, bb] = base(k); let R = br, G = bg, B = bb; const cv = L.cape[k];
+      if (cv >= CAPE_RANGE[0]) {
+        const t = capeT(cv), q = Math.round(255 * t) * 4, al = 0.3 + 0.55 * t;
+        R = R * (1 - al) + compLuts.cape[q] * al; G = G * (1 - al) + compLuts.cape[q + 1] * al; B = B * (1 - al) + compLuts.cape[q + 2] * al;
+      }
+      if (fm && !fm(L.fv[k])) { const d = DIM; R = R * (1 - d) + br * d; G = G * (1 - d) + bg * d; B = B * (1 - d) + bb * d; } // el filtro atenúa el CAPE que no cumple
+      const rv = L.rain[k];
+      if (rv >= STORM_RAIN_MIN) {
+        const q = Math.round(255 * Math.log(Math.min(16, rv) / STORM_RAIN_MIN) / rl) * 4, al = 0.78;
+        R = R * (1 - al) + compLuts.rain[q] * al; G = G * (1 - al) + compLuts.rain[q + 1] * al; B = B * (1 - al) + compLuts.rain[q + 2] * al;
+      }
+      if (L.hail[k] >= HAIL_MIN) { const al = 0.9, h = light ? [20, 150, 190] : [200, 250, 255]; R = R * (1 - al) + h[0] * al; G = G * (1 - al) + h[1] * al; B = B * (1 - al) + h[2] * al; }
+      const o = (r * nx + i) * 4; px[o] = R; px[o + 1] = G; px[o + 2] = B; px[o + 3] = 255;
+    }
+  }
+  const off = document.createElement("canvas"); off.width = nx; off.height = ny; off.getContext("2d").putImageData(img, 0, 0);
+  return off;
+}
+// Rayos: un símbolo de rayo en cada celda con destellos en la hora previa (tamaño según la zona visible y la densidad de destellos).
+function drawLightning(ctx, crop, f, dpr, light) {
+  const L = state.layers, g = L.grid, em = state.cellMask, W = crop.sw * f, H = crop.sh * f;
+  ctx.lineJoin = "round";
+  for (const k of L.flashCells) {
+    if (em && !em[k]) continue;
+    const i = k % g.nx, j = (k / g.nx) | 0, x = (i + 0.5 - crop.sx) * f, y = (g.ny - 1 - j + 0.5 - crop.sy) * f;
+    if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
+    const s = Math.min(14, Math.max(8, f / dpr * 1.3)) * dpr * (1 + Math.min(0.6, L.flash[k] / 3));
+    ctx.beginPath(); // rayo: polígono en zigzag centrado en (x, y)
+    ctx.moveTo(x + 0.15 * s, y - s); ctx.lineTo(x - 0.45 * s, y + 0.1 * s); ctx.lineTo(x - 0.02 * s, y + 0.1 * s); ctx.lineTo(x - 0.2 * s, y + s); ctx.lineTo(x + 0.5 * s, y - 0.2 * s); ctx.lineTo(x + 0.05 * s, y - 0.2 * s); ctx.closePath();
+    ctx.lineWidth = 1.6 * dpr; ctx.strokeStyle = light ? "#ffffff" : "#000000"; ctx.stroke();
+    ctx.fillStyle = light ? "#111418" : "#ffffff"; ctx.fill();
+  }
 }
 const DIM = 0.8; // cuánto se atenúa (hacia el fondo) una celda que no cumple el filtro de valores
 const GUST_STOPS = ["#ffe9a8", "#ffcf5c", "#f59e3a", "#e4572e", "#c42a4f", "#8a1f7a", "#4a1a80"], GUST_RANGE = [15, 80];
@@ -1009,6 +1065,7 @@ const SNOWLEVEL_CFG = { ...VARIABLES.snowline, contour: { step: 200, major: 2, s
 function contourSource() {
   if (state.layers?.kind === "composite") {
     const L = state.layers;
+    if (L.comp === "storms") return null; // sin isolíneas propias
     if (L.comp === "snowlevel") return { cfg: SNOWLEVEL_CFG, layers: { grid: L.grid, a: L.cota, b: L.cota }, cache: state.contourCache, overlay: false, comp: true, note: "Cota de nieve (0 °C de bulbo húmedo) cada 200 m" }; // líneas de la cota, propias del compuesto
     return { cfg: VARIABLES.pmsl, layers: { grid: L.grid, a: L.pm, b: L.pm }, cache: state.contourCache, overlay: false, comp: true, edge: true }; // isobaras propias del compuesto
   }
@@ -1317,6 +1374,11 @@ function compositeLegend(lg, cfg) {
       light ? "Tierra crema y mar azulado; el relieve oscurece algo la tierra." : "Mar oscuro y tierra gris, algo más clara en lo alto."]);
     return;
   }
+  if (cfg.comp === "storms") {
+    bar(CAPE_STOPS, "CAPE", CAPE_RANGE, "J/kg"); bar(RAIN_STOPS, "Lluvia", [STORM_RAIN_MIN, 16], "mm/h");
+    addNotes(["Colores: CAPE (energía convectiva disponible, la más inestable por debajo de 500 hPa) desde 100 J/kg, en escala de raíz cuadrada. Lluvia desde 1 mm/h. Celeste claro: granizo (≥ 0,2 mm/h). Rayos: símbolo de rayo en las celdas con destellos en la hora previa (el modelo los da hasta +54 h)."]);
+    return;
+  }
   if (cfg.comp === "windgust") {
     bar(GUST_STOPS, "Racha", GUST_RANGE, "mph");
     addNotes(["Colores: racha máxima de la hora previa (de las 3 h previas desde +57 h), solo desde 15 mph. Flechas: viento medio a 10 m, hacia donde sopla; longitud ∝ velocidad. Líneas: isobaras cada 4 hPa."]);
@@ -1447,7 +1509,7 @@ function rawTiles(cfg, layers, arr, name, okv, filtered, sc) {
 }
 
 function compositeTiles(layers) {
-  if (layers.comp === "snowlevel" || layers.comp === "windgust") return newCompositeTiles(layers).map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join("");
+  if (layers.comp === "snowlevel" || layers.comp === "windgust" || layers.comp === "storms") return newCompositeTiles(layers).map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join("");
   const { mask: sc } = scopeMask(), em = state.cellMask, g = layers.grid, area = c => `${(c * 4).toLocaleString("es-ES")} km²`;
   let n = 0, wetR = 0, wetS = 0, mxR = 0, kR = -1, mxS = 0, kS = -1, sl = 0, sm = 0, sh = 0;
   for (let k = 0; k < layers.a.length; k++) {
@@ -1483,6 +1545,19 @@ function newCompositeTiles(L) {
       ["Cota de nieve (resto de la tierra)", warm > 0 ? `${Math.round(cs / warm)} m <small>media · ${Math.round(cmin)}–${Math.round(cmax)} m</small>` : "—"],
     ];
   }
+  if (L.comp === "storms") {
+    let mc = 0, kc = -1, c500 = 0, c1000 = 0, nf = 0, mf = 0, kf = -1, nh = 0, mr = 0, kr = -1, r4 = 0;
+    for (let k = 0; k < L.a.length; k++) {
+      if ((sc && !sc[k]) || (em && !em[k])) continue;
+      n++; if (L.cape[k] > mc) { mc = L.cape[k]; kc = k; } if (L.cape[k] >= 500) c500++; if (L.cape[k] >= 1000) c1000++;
+      if (L.flash[k] >= FLASH_MIN) nf++; if (L.flash[k] > mf) { mf = L.flash[k]; kf = k; }
+      if (L.hail[k] >= HAIL_MIN) nh++; if (L.rain[k] > mr) { mr = L.rain[k]; kr = k; } if (L.rain[k] >= 4) r4++;
+    }
+    const pc = c => n ? `${(100 * c / n).toFixed(1)} %` : "—";
+    return [["CAPE · máximo", `${Math.round(mc)} J/kg${where(g, kc)}`], ["CAPE ≥ 500 J/kg", `${pc(c500)} <small>≈ ${area(c500)}</small>`], ["CAPE ≥ 1000 J/kg", `${pc(c1000)} <small>≈ ${area(c1000)}</small>`],
+      ["Celdas con rayos", L.noFlash ? "sin dato (solo hasta +54 h)" : `${nf} <small>≈ ${area(nf)}</small>`], ["Rayos · máximo", L.noFlash ? "—" : `${mf.toFixed(2)} destellos/km²·h${where(g, kf)}`],
+      ["Granizo ≥ 0,2 mm/h", `${pc(nh)} <small>≈ ${area(nh)}</small>`], ["Lluvia ≥ 4 mm/h", `${pc(r4)} <small>≈ ${area(r4)}</small>`], ["Lluvia · máximo", `${mr.toFixed(1)} mm/h${where(g, kr)}`]];
+  }
   let mx = 0, kx = -1, mw = 0, kw = -1, g30 = 0, g50 = 0, g70 = 0;
   for (let k = 0; k < L.a.length; k++) {
     if ((sc && !sc[k]) || (em && !em[k])) continue;
@@ -1509,6 +1584,8 @@ function statsTiles(cfg, layers) {
 function mosaicSummary() {
   const card = ctx => withCtx(ctx, () => {
     const L = state.layers, { mask: sc } = scopeMask(), em = state.cellMask; let n = 0, wr = 0, ws = 0, mr = 0, ms = 0;
+    if (L.comp === "storms") { let mc = 0, nf = 0; for (let k = 0; k < L.a.length; k++) { if ((sc && !sc[k]) || (em && !em[k])) continue; n++; if (L.cape[k] > mc) mc = L.cape[k]; if (L.flash[k] >= FLASH_MIN) nf++; }
+      return `<div class="stat"><span>${state.meta.a.tileLabel} · ${state.meta.a.fc}</span><b>CAPE máx. ${Math.round(mc)} J/kg</b><small>${L.noFlash ? "rayos: sin dato" : `celdas con rayos: ${nf}`}</small></div>`; }
     if (L.comp === "windgust") { let mx = 0, g30 = 0; for (let k = 0; k < L.a.length; k++) { if ((sc && !sc[k]) || (em && !em[k])) continue; n++; if (L.gust[k] > mx) mx = L.gust[k]; if (L.gust[k] >= 30) g30++; }
       return `<div class="stat"><span>${state.meta.a.tileLabel} · ${state.meta.a.fc}</span><b>Racha máx. ${mx.toFixed(0)} mph</b><small>racha ≥ 30 mph: ${n ? (100 * g30 / n).toFixed(1) : "—"} %</small></div>`; }
     for (let k = 0; k < L.a.length; k++) {
@@ -1538,6 +1615,9 @@ function valueHtml(kind, k) {
   const { cfg, layers } = state;
   if (layers.comp === "snowlevel") {
     return `${muted(cfg.label)}<br>Lluvia <b>${layers.rain[k].toFixed(2)}</b> mm/h · Nieve <b>${layers.snow[k].toFixed(2)}</b> mm/h<br>Cota de nieve <b>${Math.round(layers.cota[k])}</b> m · Terreno <b>${state.orog ? Math.round(state.orog[k]) : "—"}</b> m`;
+  }
+  if (layers.comp === "storms") {
+    return `${muted(cfg.label)}<br>CAPE <b>${Math.round(layers.cape[k])}</b> J/kg<br>Lluvia <b>${layers.rain[k].toFixed(1)}</b> mm/h · Granizo <b>${layers.hail[k].toFixed(2)}</b> mm/h<br>Rayos <b>${layers.noFlash ? "sin dato" : layers.flash[k].toFixed(2)}</b> destellos/km²·h`;
   }
   if (layers.comp === "windgust") {
     return `${muted(cfg.label)}<br>Racha <b>${layers.gust[k].toFixed(0)}</b> mph<br>Viento medio <b>${layers.spd[k].toFixed(0)}</b> mph · <b>${Math.round(layers.dirA[k])}°</b><br>Presión <b>${layers.pm[k].toFixed(1)}</b> hPa`;
@@ -1794,6 +1874,7 @@ const BUILTIN_VIEWS = [
   { name: "Nubes, lluvia y nieve (claro)", q: "v=comp_cloudrain_light&fr=nations" },
   { name: "Nieve y cota de nieve", q: "v=comp_snowlevel&fr=nations" },
   { name: "Viento y rachas", q: "v=comp_windgust&fr=nations" },
+  { name: "Tormentas", q: "v=comp_storms&fr=nations" },
   { name: "Temperatura y nubosidad", q: "v=t&m=2&v2=cloud" },
   { name: "Viento y presión", q: "v=wind&c=1&ov=pmsl&mk=highlow" },
   { name: "Presión con altas y bajas", q: "v=pmsl&c=1&mk=highlow" },

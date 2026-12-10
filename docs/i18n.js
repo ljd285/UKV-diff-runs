@@ -158,6 +158,12 @@
     "Racha · máximo": "Gust · maximum", "Viento medio · máximo": "Mean wind · maximum", "Racha ≥": "Gust ≥", "Racha máx.": "Max. gust", "racha ≥": "gust ≥",
     "Racha": "Gust", "Viento medio": "Mean wind", "Cota de nieve": "Snow level",
     "viento medio — hacia donde sopla; longitud ∝ velocidad (máx.": "mean wind — towards where it blows; length ∝ speed (max.",
+    "Tormentas (fondo claro)": "Thunderstorms (light background)", "Tormentas": "Thunderstorms",
+    "Colores: CAPE (energía convectiva disponible, la más inestable por debajo de 500 hPa) desde 100 J/kg, en escala de raíz cuadrada. Lluvia desde 1 mm/h. Celeste claro: granizo (≥ 0,2 mm/h). Rayos: símbolo de rayo en las celdas con destellos en la hora previa (el modelo los da hasta +54 h).":
+      "Colours: CAPE (convective available potential energy, most unstable below 500 hPa) from 100 J/kg, square-root scale. Rain from 1 mm/h. Light blue: hail (≥ 0.2 mm/h). Lightning: bolt symbol on cells with flashes in the previous hour (the model provides them up to +54 h).",
+    "CAPE · máximo": "CAPE · maximum", "Celdas con rayos": "Cells with lightning", "sin dato (solo hasta +54 h)": "no data (only up to +54 h)", "Rayos · máximo": "Lightning · maximum",
+    "destellos/km²·h": "flashes/km²·h", "Granizo ≥ 0,2 mm/h": "Hail ≥ 0.2 mm/h", "Lluvia ≥ 4 mm/h": "Rain ≥ 4 mm/h", "CAPE máx.": "Max. CAPE", "rayos: sin dato": "lightning: no data", "celdas con rayos:": "cells with lightning:",
+    "Granizo": "Hail", "Rayos": "Lightning", "sin dato": "no data",
     "La misma variable del mapa": "Same variable as the map",
     // Exportación
     "Visor de datos UKV · Datos: Met Office, modelo UKV 2 km (CC BY-SA 4.0), sin garantía · Generado": "UKV data viewer · Data: Met Office, UKV 2 km model (CC BY-SA 4.0), no warranty · Generated",
