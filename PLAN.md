@@ -382,3 +382,9 @@ Del documento «Mejoras» (14 ideas) se hace primero lo más sencillo:
 - Filtro de valores (atenuar, no ocultar) sobre el techo en pies; atajos < 200 / 500 / 1000 / 2500 ft. Sin isolíneas ni flechas.
 - Estadísticas: % de área con techo < 200/500/1000 ft y visibilidad < 200 m / 1 km / 5 km, visibilidad mínima con su posición; tooltip con techo (ft y m) y visibilidad; tarjetas del mosaico.
 - Variantes oscuro/claro y favorito «Techo de nubes y niebla». No se usa `fog_fraction` ni `cloud_amount_below_1000ft`: la visibilidad ya resume la niebla y evita duplicar capas.
+
+## Nieve en el suelo en «Nieve y cota de nieve» (10 dic)
+
+- Fichero extra `snow_depth_water_equivalent` (m de agua equivalente, ligero; existe en todos los alcances, probado a +15 y +60 h). Se muestra en mm de agua equivalente (no es espesor de nieve: ~10× en nieve fresca).
+- Dibujo: sobre la tierra (no el mar), desde 1 mm, tinte blanco azulado (oscuro) o azul (claro) cuya intensidad crece en escala logarítmica hasta 100 mm; va bajo la lluvia/nieve que cae, junto al tinte de suelo bajo 0 °C de bulbo húmedo.
+- Estadísticas (% de área ≥ 1 mm, máximo con su posición), tooltip y nota de leyenda. El filtro sigue actuando sobre la cota.

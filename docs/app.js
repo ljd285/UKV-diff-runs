@@ -165,9 +165,9 @@ function compute(cfg, SA, SB, orog) {
   const diff = SB ? new Float32Array(n) : null;
 
   if (kind === "composite" && cfg.comp === "snowlevel") { // lluvia y nieve (mm/h), cota de nieve (m s. n. m.) y suelo bajo 0 °C de bulbo húmedo
-    const rain = new Float32Array(n), snow = new Float32Array(n), a = new Float32Array(n), cota = new Float32Array(n), agl = SA.cota.data;
-    for (let i = 0; i < n; i++) { rain[i] = SA.rain.data[i] * 3.6e6; snow[i] = SA.snow.data[i] * 3.6e6; a[i] = rain[i] + snow[i]; cota[i] = agl[i] + (orog ? orog[i] : 0); }
-    return { kind, comp: "snowlevel", grid, a, b: null, diff: null, rain, snow, cota, agl, fv: cota };
+    const rain = new Float32Array(n), snow = new Float32Array(n), a = new Float32Array(n), cota = new Float32Array(n), agl = SA.cota.data, depth = new Float32Array(n);
+    for (let i = 0; i < n; i++) { depth[i] = SA.sd.data[i] * 1000; rain[i] = SA.rain.data[i] * 3.6e6; snow[i] = SA.snow.data[i] * 3.6e6; a[i] = rain[i] + snow[i]; cota[i] = agl[i] + (orog ? orog[i] : 0); }
+    return { kind, comp: "snowlevel", grid, a, b: null, diff: null, rain, snow, cota, agl, depth, fv: cota };
   }
   if (kind === "composite" && cfg.comp === "ceiling") { // techo de nubes (pies sobre el suelo; 99999 = sin techo) y visibilidad (m)
     const ceil = new Float32Array(n), vis = new Float32Array(n), cb = SA.cb.data, vs = SA.vis.data;
@@ -890,6 +890,7 @@ function baseColor(light) {
     return [lo[0] + (hi[0] - lo[0]) * t, lo[1] + (hi[1] - lo[1]) * t, lo[2] + (hi[2] - lo[2]) * t];
   };
 }
+const SNOWCOVER = { dark: [222, 236, 252], light: [86, 138, 214] }, DEPTH_MIN = 1, DEPTH_MAX = 100; // nieve en el suelo (mm de agua equivalente)
 const SNOWTINT = { dark: [150, 205, 255], light: [120, 175, 230] };
 function snowLevelImage(L) {
   compLuts ??= { rain: lut(RAIN_STOPS), snow: lut(SNOW_STOPS) };
@@ -903,6 +904,8 @@ function snowLevelImage(L) {
       if (em && !em[k]) continue;
       const [br, bg, bb] = base(k); let R = br, G = bg, B = bb;
       if (land && land[k] >= 0.5 && L.agl[k] <= 0) { const a = 0.38; R = R * (1 - a) + tint[0] * a; G = G * (1 - a) + tint[1] * a; B = B * (1 - a) + tint[2] * a; } // suelo bajo 0 °C de bulbo húmedo
+      const dv = L.depth[k];
+      if (dv >= DEPTH_MIN && (!land || land[k] >= 0.5)) { const t = Math.min(1, Math.log(dv / DEPTH_MIN) / Math.log(DEPTH_MAX / DEPTH_MIN)), a = 0.22 + 0.6 * t, c = SNOWCOVER[light ? "light" : "dark"]; R = R * (1 - a) + c[0] * a; G = G * (1 - a) + c[1] * a; B = B * (1 - a) + c[2] * a; } // nieve acumulada en el suelo
       for (const [v, lutArr, range] of [[L.rain[k], compLuts.rain, RAIN_RANGE], [L.snow[k], compLuts.snow, SNOW_RANGE]]) {
         if (!(v >= 0.1)) continue;
         const t = lutIdx(v, range), al = Math.min(0.97, Math.max(0.6, 0.6 + v / 3));
@@ -1399,6 +1402,7 @@ function compositeLegend(lg, cfg) {
   if (cfg.comp === "snowlevel") {
     bar(RAIN_STOPS, "Lluvia", RAIN_RANGE, "mm/h"); bar(SNOW_STOPS, "Nieve", SNOW_RANGE, "mm/h");
     addNotes(["Escalas logarítmicas; solo se pinta desde 0,1 mm/h. Líneas azules: cota de nieve (0 °C de bulbo húmedo, m sobre el nivel del mar) cada 200 m. Tinte celeste en tierra: el suelo está por debajo de 0 °C de bulbo húmedo (nieve posible a nivel del suelo).",
+      light ? "Azul sobre la tierra: nieve en el suelo (agua equivalente, desde 1 mm; más intenso cuanto más acumulada, escala logarítmica hasta 100 mm)." : "Blanco azulado sobre la tierra: nieve en el suelo (agua equivalente, desde 1 mm; más intenso cuanto más acumulada, escala logarítmica hasta 100 mm).",
       light ? "Tierra crema y mar azulado; el relieve oscurece algo la tierra." : "Mar oscuro y tierra gris, algo más clara en lo alto."]);
     return;
   }
@@ -1566,17 +1570,19 @@ function newCompositeTiles(L) {
   const { mask: sc } = scopeMask(), em = state.cellMask, g = L.grid, area = c => `${(c * 4).toLocaleString("es-ES")} km²`, land = state.land;
   let n = 0;
   if (L.comp === "snowlevel") {
-    let wr = 0, ws = 0, mr = 0, kr = -1, ms = 0, ks = -1, nl = 0, cold = 0, cs = 0, cmin = Infinity, cmax = -Infinity;
+    let wr = 0, ws = 0, mr = 0, kr = -1, ms = 0, ks = -1, nl = 0, cold = 0, cs = 0, cmin = Infinity, cmax = -Infinity, nd = 0, md = 0, kd = -1;
     for (let k = 0; k < L.a.length; k++) {
       if ((sc && !sc[k]) || (em && !em[k])) continue;
       n++; if (L.rain[k] >= 0.1) wr++; if (L.snow[k] >= 0.1) ws++;
       if (L.rain[k] > mr) { mr = L.rain[k]; kr = k; } if (L.snow[k] > ms) { ms = L.snow[k]; ks = k; }
+      if ((!land || land[k] >= 0.5) && L.depth[k] >= DEPTH_MIN) { nd++; if (L.depth[k] > md) { md = L.depth[k]; kd = k; } }
       if (!land || land[k] >= 0.5) { nl++; if (L.agl[k] <= 0) cold++; else { cs += L.cota[k]; cmin = Math.min(cmin, L.cota[k]); cmax = Math.max(cmax, L.cota[k]); } }
     }
     const pc = c => n ? `${(100 * c / n).toFixed(1)} %` : "—", warm = nl - cold;
     return [
       ["Nieve ≥ 0,1 mm/h", `${pc(ws)} <small>≈ ${area(ws)}</small>`], ["Nieve · máximo", `${ms.toFixed(2)} mm/h${where(g, ks)}`],
       ["Lluvia ≥ 0,1 mm/h", `${pc(wr)} <small>≈ ${area(wr)}</small>`], ["Lluvia · máximo", `${mr.toFixed(2)} mm/h${where(g, kr)}`],
+      ["Nieve en el suelo ≥ 1 mm", `${pc(nd)} <small>≈ ${area(nd)}</small>`], ["Nieve en el suelo · máximo", `${md.toFixed(0)} mm${where(g, kd)} <small>agua equivalente</small>`],
       ["Tierra bajo 0 °C de bulbo húmedo", nl ? `${(100 * cold / nl).toFixed(1)} %` : "—"],
       ["Cota de nieve (resto de la tierra)", warm > 0 ? `${Math.round(cs / warm)} m <small>media · ${Math.round(cmin)}–${Math.round(cmax)} m</small>` : "—"],
     ];
@@ -1664,7 +1670,7 @@ const muted = t => `<span style="color:var(--muted)">${t}</span>`;
 function valueHtml(kind, k) {
   const { cfg, layers } = state;
   if (layers.comp === "snowlevel") {
-    return `${muted(cfg.label)}<br>Lluvia <b>${layers.rain[k].toFixed(2)}</b> mm/h · Nieve <b>${layers.snow[k].toFixed(2)}</b> mm/h<br>Cota de nieve <b>${Math.round(layers.cota[k])}</b> m · Terreno <b>${state.orog ? Math.round(state.orog[k]) : "—"}</b> m`;
+    return `${muted(cfg.label)}<br>Lluvia <b>${layers.rain[k].toFixed(2)}</b> mm/h · Nieve <b>${layers.snow[k].toFixed(2)}</b> mm/h<br>Nieve en el suelo <b>${layers.depth[k].toFixed(layers.depth[k] < 10 ? 1 : 0)}</b> mm (agua eq.)<br>Cota de nieve <b>${Math.round(layers.cota[k])}</b> m · Terreno <b>${state.orog ? Math.round(state.orog[k]) : "—"}</b> m`;
   }
   if (layers.comp === "ceiling") {
     const c = layers.ceil[k], v = layers.vis[k];
