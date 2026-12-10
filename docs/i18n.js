@@ -164,6 +164,9 @@
     "CAPE · máximo": "CAPE · maximum", "Celdas con rayos": "Cells with lightning", "sin dato (solo hasta +54 h)": "no data (only up to +54 h)", "Rayos · máximo": "Lightning · maximum",
     "destellos/km²·h": "flashes/km²·h", "Granizo ≥ 0,2 mm/h": "Hail ≥ 0.2 mm/h", "Lluvia ≥ 4 mm/h": "Rain ≥ 4 mm/h", "CAPE máx.": "Max. CAPE", "rayos: sin dato": "lightning: no data", "celdas con rayos:": "cells with lightning:",
     "Granizo": "Hail", "Rayos": "Lightning", "sin dato": "no data",
+    "Inestabilidad": "Instability", "CAPE (más inestable, bajo 500 hPa)": "CAPE (most unstable, below 500 hPa)", "CAPE de superficie": "Surface CAPE",
+    "Rayos (destellos por km² en la hora previa)": "Lightning (flashes per km² in the previous hour)", "Granizo: tasa": "Hail: rate", "destellos/km²": "flashes/km²",
+    "más inestable": "more unstable", "más estable": "more stable", "más rayos": "more lightning", "menos rayos": "less lightning", "más granizo": "more hail", "menos granizo": "less hail",
     "La misma variable del mapa": "Same variable as the map",
     // Exportación
     "Visor de datos UKV · Datos: Met Office, modelo UKV 2 km (CC BY-SA 4.0), sin garantía · Generado": "UKV data viewer · Data: Met Office, UKV 2 km model (CC BY-SA 4.0), no warranty · Generated",
