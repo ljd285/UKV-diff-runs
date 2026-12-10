@@ -374,3 +374,11 @@ Del documento «Mejoras» (14 ideas) se hace primero lo más sencillo:
 - Carga de ficheros: una entrada de `files` puede ser `{hourly, block, from}` con `block: null` (no existe desde +57 h) y `from` (primer alcance con fichero).
 - Probado con 2026-01-05 15Z a +18 h (situación invernal: CAPE ≤ 700 J/kg, 215 celdas con rayos, mar del Norte y oeste de Escocia); falta verlo con un caso de verano con CAPE alto.
 - **Sección «Inestabilidad» en la lista de variables (10 dic):** grupo nuevo con cuatro variables normales (con comparación, diferencia, isolíneas, filtro, estadísticas y mosaico de un solo mapa como las demás): **CAPE (más inestable, bajo 500 hPa)** y **CAPE de superficie** (J/kg, 0–2000, desde 50; isolíneas cada 250), **Rayos** (destellos por km² en la hora previa, ×10⁶ del fichero; solo existen de +1 a +54 h: nuevo `maxLead` en `leadExists`) y **Granizo: tasa** (mm/h). Atajos de filtro: CAPE > 250 / 500 / 1000 / 2000; rayos > 0,1 / 0,5 / 1; granizo > 0,2 / 1 / 2 mm/h.
+
+## Compuesto «Techo de nubes y niebla baja» (10 dic)
+
+- Ficheros: `height_AGL_at_cloud_base_where_cloud_cover_2p5_oktas` (techo, m sobre el suelo; los valores enmascarados/NaN = sin nubes de 2,5 octas o más → «sin techo») y `visibility_at_screen_level` (m). Son campos ligeros (~1 MB).
+- Colores del techo (pies, categorías de aviación): < 200 magenta, 200–500 rojo, 500–1000 naranja, 1000–2500 azul; sin color por encima. Velo de niebla (visibilidad): < 200 m opaco, 200–1000 m, 1–5 km tenue; tapa al techo (blanco en oscuro, violeta en claro).
+- Filtro de valores (atenuar, no ocultar) sobre el techo en pies; atajos < 200 / 500 / 1000 / 2500 ft. Sin isolíneas ni flechas.
+- Estadísticas: % de área con techo < 200/500/1000 ft y visibilidad < 200 m / 1 km / 5 km, visibilidad mínima con su posición; tooltip con techo (ft y m) y visibilidad; tarjetas del mosaico.
+- Variantes oscuro/claro y favorito «Techo de nubes y niebla». No se usa `fog_fraction` ni `cloud_amount_below_1000ft`: la visibilidad ya resume la niebla y evita duplicar capas.

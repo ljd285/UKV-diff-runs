@@ -168,6 +168,12 @@
     "Rayos (destellos por km² en la hora previa)": "Lightning (flashes per km² in the previous hour)", "Granizo: tasa": "Hail: rate", "destellos/km²": "flashes/km²",
     "más inestable": "more unstable", "más estable": "more stable", "más rayos": "more lightning", "menos rayos": "less lightning", "más granizo": "more hail", "menos granizo": "less hail",
     "La misma variable del mapa": "Same variable as the map",
+    "Techo de nubes y niebla baja (fondo claro)": "Cloud ceiling and low fog (light background)", "Techo de nubes y niebla baja": "Cloud ceiling and low fog", "Techo de nubes y niebla": "Cloud ceiling and fog",
+    "Colores: techo de nubes (base de la capa con 2,5 octas o más, en pies sobre el suelo); sin color = sin techo bajo 2500 ft. Velo de niebla: visibilidad a 1,5 m, tapa al color del techo donde es menor de 5 km (la más densa, bajo 200 m).":
+      "Colours: cloud ceiling (base of the layer with 2.5 oktas or more, in feet above ground); no colour = no ceiling below 2500 ft. Fog veil: visibility at 1.5 m, covers the ceiling colour where it is below 5 km (densest below 200 m).",
+    "Techo": "Ceiling", "sin techo": "no ceiling", "Visibilidad": "Visibility", "Techo < 200 ft": "Ceiling < 200 ft", "Techo < 500 ft": "Ceiling < 500 ft", "Techo < 1000 ft": "Ceiling < 1000 ft", "Techo < 2500 ft": "Ceiling < 2500 ft",
+    "Visibilidad < 200 m": "Visibility < 200 m", "Visibilidad < 1 km": "Visibility < 1 km", "Visibilidad < 5 km": "Visibility < 5 km", "Visibilidad · mínima": "Visibility · minimum", "Visib. mín.": "Min. visib.",
+    "techo < 500 ft": "ceiling < 500 ft", "visib. < 1 km": "visib. < 1 km", "techo": "ceiling",
     // Exportación
     "Visor de datos UKV · Datos: Met Office, modelo UKV 2 km (CC BY-SA 4.0), sin garantía · Generado": "UKV data viewer · Data: Met Office, UKV 2 km model (CC BY-SA 4.0), no warranty · Generated",
     // Variables (variables.js)
