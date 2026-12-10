@@ -169,13 +169,13 @@ export const VARIABLES = {
   comp_snowlevel: {
     style: "dark", comp: "snowlevel",
     label: "Nieve y cota de nieve", group: "comp", kind: "composite", single: true, leads: "std",
-    files: { rain: "rainfall_rate", snow: "snowfall_rate", cota: "height_AGL_at_wet_bulb_freezing_level" },
+    files: { rain: "rainfall_rate", snow: "snowfall_rate", cota: "height_AGL_at_wet_bulb_freezing_level", sd: "snow_depth_water_equivalent" },
     unit: "m", factor: 1, offset: 0, decimals: 0, range: [0, 1500], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "radar", diff: "azul-rojo" }, filterable: true,
   },
   comp_snowlevel_light: {
     style: "light", comp: "snowlevel",
     label: "Nieve y cota de nieve (fondo claro)", group: "comp", kind: "composite", single: true, leads: "std",
-    files: { rain: "rainfall_rate", snow: "snowfall_rate", cota: "height_AGL_at_wet_bulb_freezing_level" },
+    files: { rain: "rainfall_rate", snow: "snowfall_rate", cota: "height_AGL_at_wet_bulb_freezing_level", sd: "snow_depth_water_equivalent" },
     unit: "m", factor: 1, offset: 0, decimals: 0, range: [0, 1500], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "radar", diff: "azul-rojo" }, filterable: true,
   },
   comp_windgust: {
