@@ -28,8 +28,8 @@
 //   filterable        (compuestos) true: el filtro de valores atenúa (no oculta) las celdas que no lo cumplen; actúa sobre la racha (viento) o la cota (nieve).
 //   single            true: solo la última salida (sin salida anterior ni diferencia), como los mapas compuestos.
 //   style             (compuestos) "dark" (por defecto) o "light": fondo oscuro con nubes en grises, o fondo claro con nubes en grises más oscuras.
-//   kind "composite": mapa compuesto de varios campos; `comp` elige cuál ("cloudrain" por defecto, "snowlevel", "windgust") y `files` sus ficheros
-//                     (un fichero puede ser {hourly, block}, como fileByLead); se dibuja con un código propio (app.js).
+//   kind "composite": mapa compuesto de varios campos; `comp` elige cuál ("cloudrain" por defecto, "snowlevel", "windgust", "storms") y `files` sus ficheros
+//                     (un fichero puede ser {hourly, block, from}, como fileByLead; block null = sin fichero desde +57 h; from = primer alcance); se dibuja con un código propio (app.js).
 //   static            true: no varía con la salida ni con el alcance (p. ej. el relieve). Se muestra solo en bruto,
 //                     sin comparación, y se lee siempre del alcance 0.
 //   range             Rango FIJO [min, max] de los mapas de cada salida, en la unidad mostrada (viewUnit para el viento).
@@ -58,6 +58,7 @@ export const GROUPS = [
   { id: "precip", label: "Precipitación" },
   { id: "snow", label: "Nieve" },
   { id: "vis", label: "Visibilidad y niebla" },
+  { id: "inest", label: "Inestabilidad" },
   { id: "terrain", label: "Terreno" },
   { id: "comp", label: "Compuestos" },
 ];
@@ -127,6 +128,28 @@ export const VARIABLES = {
     diffScale: 7, range: [0, 55], palette: { map: "viridis", diff: "ylorrd" }, minValue: 2, thresh: 5, pos: "", neg: "",
   },
 
+  // Inestabilidad (tormentas): CAPE, rayos y granizo
+  cape: {
+    label: "CAPE (más inestable, bajo 500 hPa)", group: "inest", file: "CAPE_most_unstable_below_500hPa", leads: "std",
+    unit: "J/kg", factor: 1, offset: 0, decimals: 0, diffScale: 250, range: [0, 2000], palette: { map: "plasma", diff: "azul-rojo" }, minValue: 50, thresh: 100,
+    pos: "más inestable", neg: "más estable",
+  },
+  capesfc: {
+    label: "CAPE de superficie", group: "inest", file: "CAPE_surface", leads: "std",
+    unit: "J/kg", factor: 1, offset: 0, decimals: 0, diffScale: 250, range: [0, 2000], palette: { map: "plasma", diff: "azul-rojo" }, minValue: 50, thresh: 100,
+    pos: "más inestable", neg: "más estable",
+  },
+  lightning: {
+    label: "Rayos (destellos por km² en la hora previa)", group: "inest", file: "lightning_flash_accumulation-PT01H", leads: "std", minLead: 1, maxLead: 54, // el modelo los da de +1 a +54 h
+    unit: "destellos/km²", factor: 1e6, offset: 0, decimals: 2, diffScale: 0.5, range: [0, 2], palette: { map: "magma", diff: "azul-rojo" }, minValue: 0.02, thresh: 0.2,
+    pos: "más rayos", neg: "menos rayos",
+  },
+  hail: {
+    label: "Granizo: tasa", group: "inest", file: "hail_fall_rate", leads: "std",
+    unit: "mm/h", factor: 3.6e6, offset: 0, decimals: 2, diffScale: 0.5, range: [0, 4], palette: { map: "ylgnbu", diff: "azul-rojo" }, minValue: 0.05, thresh: 0.25,
+    pos: "más granizo", neg: "menos granizo",
+  },
+
   // Compuestos: mapas que mezclan varios campos en una sola imagen (se irán añadiendo más)
   comp_cloudrain: {
     style: "dark",
@@ -166,6 +189,19 @@ export const VARIABLES = {
     label: "Viento y rachas (fondo claro)", group: "comp", kind: "composite", single: true, leads: "std", minLead: 1,
     files: { gust: { hourly: "wind_gust_at_10m_max-PT01H", block: "wind_gust_at_10m_max-PT03H" }, speed: "wind_speed_at_10m", dir: "wind_direction_at_10m", pm: "pressure_at_mean_sea_level" },
     unit: "mph", factor: 2.23694, offset: 0, decimals: 1, viewUnit: "mph", viewFactor: 2.23694, viewDecimals: 1, range: [0, 80], diffScale: 10, thresh: 10, pos: "", neg: "", palette: { map: "plasma", diff: "prgn" }, filterable: true,
+  },
+
+  comp_storms: {
+    style: "dark", comp: "storms",
+    label: "Tormentas", group: "comp", kind: "composite", single: true, leads: "std",
+    files: { cape: "CAPE_most_unstable_below_500hPa", rain: "rainfall_rate", hail: "hail_fall_rate", light: { hourly: "lightning_flash_accumulation-PT01H", block: null, from: 1 } },
+    unit: "J/kg", factor: 1, offset: 0, decimals: 0, range: [0, 2500], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "plasma", diff: "azul-rojo" }, filterable: true,
+  },
+  comp_storms_light: {
+    style: "light", comp: "storms",
+    label: "Tormentas (fondo claro)", group: "comp", kind: "composite", single: true, leads: "std",
+    files: { cape: "CAPE_most_unstable_below_500hPa", rain: "rainfall_rate", hail: "hail_fall_rate", light: { hourly: "lightning_flash_accumulation-PT01H", block: null, from: 1 } },
+    unit: "J/kg", factor: 1, offset: 0, decimals: 0, range: [0, 2500], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "plasma", diff: "azul-rojo" }, filterable: true,
   },
 
   orog: {
@@ -241,7 +277,7 @@ export const MAX_LEAD = 120;
 
 // ¿Existe fichero para este alcance (horas)?
 export function leadExists(cfg, h) {
-  if (h < (cfg.minLead ?? 0) || h > MAX_LEAD) return false;
+  if (h < (cfg.minLead ?? 0) || h > (cfg.maxLead ?? MAX_LEAD)) return false;
   // un acumulado de N h necesita N h de pronóstico y que su final caiga en una hora con fichero
   if (cfg.accum) return h >= cfg.accum.hours && (!cfg.accum.block || h <= 54 || (h - 54) % 3 === 0);
   return cfg.leads === "any" || h <= 54 || (h - 54) % 3 === 0;
@@ -291,8 +327,12 @@ const FILTER_PRESETS = {
   precip: [{ label: "> 0,1 mm/h", op: "gt", v: 0.1 }, { label: "> 1 mm/h", op: "gt", v: 1 }, { label: "> 4 mm/h (fuerte)", op: "gt", v: 4 }],
 };
 const GUST_PRESETS = [{ label: "> 30 mph", op: "gt", v: 30 }, { label: "> 40 mph", op: "gt", v: 40 }, { label: "> 50 mph", op: "gt", v: 50 }, { label: "> 60 mph", op: "gt", v: 60 }];
+const CAPE_PRESETS = [{ label: "CAPE > 250", op: "gt", v: 250 }, { label: "CAPE > 500", op: "gt", v: 500 }, { label: "CAPE > 1000", op: "gt", v: 1000 }, { label: "CAPE > 2000", op: "gt", v: 2000 }];
 const COTA_PRESETS = [{ label: "Cota < 300 m", op: "lt", v: 300 }, { label: "Cota < 600 m", op: "lt", v: 600 }, { label: "Cota < 1000 m", op: "lt", v: 1000 }];
-Object.assign(FILTER_PRESETS, { comp_windgust: GUST_PRESETS, comp_windgust_light: GUST_PRESETS, comp_snowlevel: COTA_PRESETS, comp_snowlevel_light: COTA_PRESETS });
+const LIGHT_PRESETS = [{ label: "> 0,1", op: "gt", v: 0.1 }, { label: "> 0,5", op: "gt", v: 0.5 }, { label: "> 1", op: "gt", v: 1 }];
+const HAIL_PRESETS = [{ label: "> 0,2 mm/h", op: "gt", v: 0.2 }, { label: "> 1 mm/h", op: "gt", v: 1 }, { label: "> 2 mm/h", op: "gt", v: 2 }];
+Object.assign(FILTER_PRESETS, { cape: CAPE_PRESETS, capesfc: CAPE_PRESETS, lightning: LIGHT_PRESETS, hail: HAIL_PRESETS });
+Object.assign(FILTER_PRESETS, { comp_windgust: GUST_PRESETS, comp_windgust_light: GUST_PRESETS, comp_snowlevel: COTA_PRESETS, comp_snowlevel_light: COTA_PRESETS, comp_storms: CAPE_PRESETS, comp_storms_light: CAPE_PRESETS });
 for (const [k, presets] of Object.entries(FILTER_PRESETS)) VARIABLES[k].filterPresets = presets;
 
 // Isolíneas (opcionales en el visor): equidistancia y cada cuántas líneas hay una principal con etiqueta.
@@ -302,7 +342,7 @@ const CONTOURS = { // [equidistancia, cada cuántas una principal, pasadas de su
   orog: [100, 5], rh: [10, 5, 2], cloud: [25, 2, 3], cloudlow: [25, 2, 3], cloudmid: [25, 2, 3], cloudhigh: [25, 2, 3], precip: [1, 2, 2],
   acc3: [2, 5, 2], acc6: [5, 2, 2], acc12: [10, 2, 2],
   snow: [1, 2, 2], snow3: [2, 5, 2], snow6: [5, 2, 2], snow12: [5, 2, 2], snowline: [100, 5, 8, 40],
-  vis: [5, 2, 3], fog: [25, 2, 3],
+  vis: [5, 2, 3], fog: [25, 2, 3], cape: [250, 2, 3], capesfc: [250, 2, 3],
 };
 for (const [k, [step, major, smooth = 1, minSegs = 15]] of Object.entries(CONTOURS)) VARIABLES[k].contour = { step, major, smooth, minSegs };
 // La presión se contornea más allá del rango de color (980–1040 hPa): borrascas profundas hasta 940 hPa y anticiclones hasta 1060.
