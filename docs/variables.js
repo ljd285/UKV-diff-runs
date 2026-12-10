@@ -204,6 +204,19 @@ export const VARIABLES = {
     unit: "J/kg", factor: 1, offset: 0, decimals: 0, range: [0, 2500], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "plasma", diff: "azul-rojo" }, filterable: true,
   },
 
+  comp_ceiling: {
+    style: "dark", comp: "ceiling",
+    label: "Techo de nubes y niebla baja", group: "comp", kind: "composite", single: true, leads: "std",
+    files: { cb: "height_AGL_at_cloud_base_where_cloud_cover_2p5_oktas", vis: "visibility_at_screen_level" },
+    unit: "ft", factor: 1, offset: 0, decimals: 0, range: [0, 2500], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "viridis", diff: "azul-rojo" }, filterable: true,
+  },
+  comp_ceiling_light: {
+    style: "light", comp: "ceiling",
+    label: "Techo de nubes y niebla baja (fondo claro)", group: "comp", kind: "composite", single: true, leads: "std",
+    files: { cb: "height_AGL_at_cloud_base_where_cloud_cover_2p5_oktas", vis: "visibility_at_screen_level" },
+    unit: "ft", factor: 1, offset: 0, decimals: 0, range: [0, 2500], diffScale: 1, thresh: 1, pos: "", neg: "", palette: { map: "viridis", diff: "azul-rojo" }, filterable: true,
+  },
+
   orog: {
     label: "Altura del terreno", group: "terrain", file: "height_of_orography", leads: "any", static: true,
     unit: "m", factor: 1, offset: 0, decimals: 0, diffScale: 100, range: [0, 1000], thresh: 100,
@@ -327,11 +340,12 @@ const FILTER_PRESETS = {
   precip: [{ label: "> 0,1 mm/h", op: "gt", v: 0.1 }, { label: "> 1 mm/h", op: "gt", v: 1 }, { label: "> 4 mm/h (fuerte)", op: "gt", v: 4 }],
 };
 const GUST_PRESETS = [{ label: "> 30 mph", op: "gt", v: 30 }, { label: "> 40 mph", op: "gt", v: 40 }, { label: "> 50 mph", op: "gt", v: 50 }, { label: "> 60 mph", op: "gt", v: 60 }];
+const CEIL_PRESETS = [{ label: "Techo < 200 ft", op: "lt", v: 200 }, { label: "Techo < 500 ft", op: "lt", v: 500 }, { label: "Techo < 1000 ft", op: "lt", v: 1000 }, { label: "Techo < 2500 ft", op: "lt", v: 2500 }];
 const CAPE_PRESETS = [{ label: "CAPE > 250", op: "gt", v: 250 }, { label: "CAPE > 500", op: "gt", v: 500 }, { label: "CAPE > 1000", op: "gt", v: 1000 }, { label: "CAPE > 2000", op: "gt", v: 2000 }];
 const COTA_PRESETS = [{ label: "Cota < 300 m", op: "lt", v: 300 }, { label: "Cota < 600 m", op: "lt", v: 600 }, { label: "Cota < 1000 m", op: "lt", v: 1000 }];
 const LIGHT_PRESETS = [{ label: "> 0,1", op: "gt", v: 0.1 }, { label: "> 0,5", op: "gt", v: 0.5 }, { label: "> 1", op: "gt", v: 1 }];
 const HAIL_PRESETS = [{ label: "> 0,2 mm/h", op: "gt", v: 0.2 }, { label: "> 1 mm/h", op: "gt", v: 1 }, { label: "> 2 mm/h", op: "gt", v: 2 }];
-Object.assign(FILTER_PRESETS, { cape: CAPE_PRESETS, capesfc: CAPE_PRESETS, lightning: LIGHT_PRESETS, hail: HAIL_PRESETS });
+Object.assign(FILTER_PRESETS, { comp_ceiling: CEIL_PRESETS, comp_ceiling_light: CEIL_PRESETS, cape: CAPE_PRESETS, capesfc: CAPE_PRESETS, lightning: LIGHT_PRESETS, hail: HAIL_PRESETS });
 Object.assign(FILTER_PRESETS, { comp_windgust: GUST_PRESETS, comp_windgust_light: GUST_PRESETS, comp_snowlevel: COTA_PRESETS, comp_snowlevel_light: COTA_PRESETS, comp_storms: CAPE_PRESETS, comp_storms_light: CAPE_PRESETS });
 for (const [k, presets] of Object.entries(FILTER_PRESETS)) VARIABLES[k].filterPresets = presets;
 
