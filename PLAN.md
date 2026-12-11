@@ -399,3 +399,9 @@ Del documento «Mejoras» (14 ideas) se hace primero lo más sencillo:
 ## Exportar los 3 mosaicos sin leyenda en «Nubes, lluvia y nieve» (10 dic)
 
 - En el PDF/PNG de los 3 mosaicos del compuesto «Nubes, lluvia y nieve» ya no se dibuja la columna de leyenda (los demás compuestos la conservan). Las páginas siguen siendo apaisadas, con la cuadrícula 3×2 centrada.
+
+## Generador de mapas, fase 2 (11 dic)
+
+- Panel plegable «Generador de mapas» (bajo el selector de mosaico; visible con los mismos compuestos que el mosaico): **Desde +h**, **Hasta +h** (vacíos = alcance actual y +24 h), **Cada** 1/3/6/12 h y **Mapas por página** 2×2, 3×2, 3×3 o 4×3. Muestra «N fotogramas · M páginas · ≈ X MB a descargar»; tope de 60 fotogramas por exportación. Botones ⬇ PNG (todas las páginas apiladas) y ⬇ PDF (una página por cuadrícula).
+- Usa la zona, fronteras, isolíneas, filtro de valores y modo claro/oscuro que haya puestos en el visor. Cada recuadro lleva su hora y fecha. Cabecera con título, «Mapas i/n» y rango de alcances; sin leyenda ni estadísticas (decisión del usuario). Los alcances que no existen para la variable (p. ej. rayos > +54 h) se omiten.
+- Implementación: se reutiliza el motor del mosaico (`tileCtxs`, `mosaicTileCanvases`, `composeMosaicExport` con `cols/rows` configurables, `savePages` para PNG/PDF). Las páginas se descargan y componen de una en una (2 descargas en paralelo) para limitar la memoria.

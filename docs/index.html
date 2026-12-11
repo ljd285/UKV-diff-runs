@@ -30,6 +30,9 @@
   .seg.lang button { padding:2px 6px; font-size:.7rem; }
   .seg.lang:hover, .seg.lang:focus-within { opacity:1; }
   .mexp { display:flex; align-items:center; gap:6px; font-size:.78rem; color:var(--muted); }
+  details.gen { font-size:.82rem; border:1px solid var(--line, #d5d9e0); border-radius:8px; padding:6px 8px; }
+  details.gen summary { cursor:pointer; font-weight:600; }
+  .genrow { display:flex; gap:8px; margin-top:6px; } .genrow label { flex:1; font-size:.76rem; } .genrow input, .genrow select { width:100%; box-sizing:border-box; }
   .mexp button { padding:3px 8px; font-size:.78rem; }
   .panel { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; }
   .row { display:flex; flex-wrap:wrap; gap:12px; align-items:end; }
@@ -300,6 +303,18 @@
           <button id="mosaicPng3" title="Descarga los 3 mosaicos, uno debajo de otro, en una sola imagen PNG">⬇ PNG</button>
           <button id="mosaicPdf3" title="Descarga los 3 mosaicos en un solo PDF de 3 páginas">⬇ PDF</button>
         </div>
+        <details class="gen" id="mapgen" hidden>
+          <summary>Generador de mapas</summary>
+          <div class="genrow"><label>Desde +h <input type="number" id="genFrom" min="0" max="120" step="1" placeholder="actual"></label>
+            <label>Hasta +h <input type="number" id="genTo" min="0" max="120" step="1" placeholder="+24 h"></label></div>
+          <div class="genrow"><label>Cada
+            <select id="genStep"><option value="1">1 h</option><option value="3" selected>3 h</option><option value="6">6 h</option><option value="12">12 h</option></select></label>
+            <label>Mapas por página
+            <select id="genGrid"><option value="2x2">2 × 2</option><option value="3x2" selected>3 × 2</option><option value="3x3">3 × 3</option><option value="4x3">4 × 3</option></select></label></div>
+          <div class="mexp"><span id="genInfo"></span></div>
+          <div class="mexp"><button id="genPng" title="Un PNG con todas las páginas, una debajo de otra">⬇ PNG</button>
+            <button id="genPdf" title="Un PDF con una página por cuadrícula">⬇ PDF</button></div>
+        </details>
         <label>Zona
           <select id="region"></select>
         </label>
