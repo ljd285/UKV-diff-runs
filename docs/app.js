@@ -847,11 +847,13 @@ function drawPanel(p) {
   const contourNote = (state.contours || comp) && cs ? drawContours(ctx, p, crop, f, dpr, comp ? (cs.edge ? (lightComp ? "29,39,51" : "255,255,255") : (lightComp ? "8,76,140" : "140,215,255")) : ink, comp ? (lightComp ? "#ffffff" : "#000000") : ring, cs) : null;
   const marksNote = state.marks === "highlow" ? drawHighLow(ctx, p, crop, f, dpr, ink, ring)
     : state.marks !== "none" ? drawMarks(ctx, p, crop, f, dpr, cssW, ink, ring) : null;
-  for (const [lon, lat] of CITIES) {
+  // Ciudades: en los mosaicos exportados no se dibujan y en el mosaico en pantalla los puntos son más pequeños
+  const cityK = mosaicOn() ? 0.55 : 1;
+  if (!p.noCities) for (const [lon, lat] of CITIES) {
     const [x, y] = to(lon, lat);
     if (x < 0 || y < 0 || x > W || y > H) continue;
-    ctx.beginPath(); ctx.arc(x, y, 5.5 * dpr, 0, 7); ctx.fillStyle = ring; ctx.fill();
-    ctx.beginPath(); ctx.arc(x, y, 3.5 * dpr, 0, 7); ctx.fillStyle = `rgb(${ink})`; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, 5.5 * cityK * dpr, 0, 7); ctx.fillStyle = ring; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, 3.5 * cityK * dpr, 0, 7); ctx.fillStyle = `rgb(${ink})`; ctx.fill();
   }
 
   // Mosaico: solo una etiqueta mínima en cada recuadro («06Z Mar»); el título y la leyenda son comunes
@@ -2114,7 +2116,7 @@ const jpegToPdf = (jpeg, iw, ih) => jpegsToPdf([{ jpeg, w: iw, h: ih }]);
 // Los 6 recuadros de un mosaico, dibujados fuera de pantalla (para exportar sin tocar lo que se ve).
 function mosaicTileCanvases(ctxs) {
   const CSS_W = 330, DPR = 2.1;
-  return ctxs.map(ctx => { const tmp = { kind: "a", ctx, canvas: document.createElement("canvas"), xh: {}, caption: document.createElement("div"), legend: document.createElement("div"), exportCssW: CSS_W, exportDpr: DPR }; withCtx(ctx, () => drawPanel(tmp)); return tmp.canvas; });
+  return ctxs.map(ctx => { const tmp = { kind: "a", ctx, canvas: document.createElement("canvas"), xh: {}, caption: document.createElement("div"), legend: document.createElement("div"), exportCssW: CSS_W, exportDpr: DPR, noCities: true }; withCtx(ctx, () => drawPanel(tmp)); return tmp.canvas; });
 }
 const EXPORT_FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
 // Mosaico: los 6 recuadros en una cuadrícula de 3 × 2 con título y leyenda comunes (cada recuadro lleva su etiqueta de hora).
