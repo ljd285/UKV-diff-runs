@@ -313,7 +313,8 @@ const syncControls = () => {
   $("var2row").hidden = $("filterRow2").hidden = !state.dual;
   const canMosaic = VARIABLES[$("variable").value].kind === "composite" && !state.dual;
   $("mosaicsw").querySelectorAll("button").forEach(b => { b.disabled = !canMosaic && b.dataset.s !== "0"; b.setAttribute("aria-pressed", Number(b.dataset.s) === (canMosaic ? state.mosaic : 0)); });
-  $("mosaicexp").hidden = !canMosaic;
+  $("mosaicexp").hidden = $("mapgen").hidden = !canMosaic;
+  if (canMosaic) genInfo();
   $("varlabel").textContent = state.dual ? "Variable del mapa 1" : "Variable";
   $("fltlabel").textContent = state.dual ? "Filtro de valores del mapa 1" : "Filtro de valores";
 };
@@ -2118,9 +2119,9 @@ function mosaicTileCanvases(ctxs) {
 const EXPORT_FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
 // Mosaico: los 6 recuadros en una cuadrícula de 3 × 2 con título y leyenda comunes (cada recuadro lleva su etiqueta de hora).
 // `head` = { vt, kd, run }; `showLegend` = false omite la leyenda (en la exportación de los 3 mosaicos va una sola vez al final).
-function composeMosaicExport(tiles, head, { legend = true, footer = true } = {}) {
+function composeMosaicExport(tiles, head, { legend = true, footer = true, cols = 3, rows = 2 } = {}) {
   const GAP = 10, M = 40, FONT = EXPORT_FONT;
-  const tw = tiles[0].width, th = tiles[0].height, cols = 3, rows = 2, LW = Math.round(tw * 0.95), LGAP = 36; // leyenda en una columna a la derecha: página apaisada
+  const tw = tiles[0].width, th = tiles[0].height, LW = Math.round(tw * 0.95), LGAP = 36; // leyenda en una columna a la derecha: página apaisada
   const lg = document.createElement("div"); if (legend) compositeLegend(lg, state.cfg);
   const { rows: lrows, notes } = legend ? legendRows(lg) : { rows: [], notes: [] }, bars = lrows.map(r => r.bar);
   const probe = document.createElement("canvas").getContext("2d"); probe.font = `20px ${FONT}`;
@@ -2143,6 +2144,24 @@ function composeMosaicExport(tiles, head, { legend = true, footer = true } = {})
 }
 const liveMosaicHead = () => { const h = $("mosaicHead"); return { vt: h.querySelector(".vt")?.textContent ?? "", kd: h.querySelector(".kd")?.textContent ?? "", run: h.querySelector(".run")?.textContent ?? "" }; };
 // Los tres mosaicos (cada uno desde su propio alcance) en una sola imagen: se bajan y dibujan de uno en uno para no acumular memoria.
+// Contextos de recuadro (uno por alcance) a partir de los campos ya descargados.
+function tileCtxs(c, cfg, leads, sets) {
+  return leads.map((l, i) => { const x = newCtx(), t = c.tA + l * HOUR;
+    Object.assign(x, { cfg, filter: state.filter, layers: compute(cfg, sets[i], null, state.orog), meta: { a: { run: `salida ${shortStamp(c.tA)}`, fc: fcText(c.tA, l), tileLabel: tileLabel(t) } }, images: {}, arrowCache: new Map(), contourCache: {}, marksCache: {}, shown: { a: true, b: false, diff: false } }); return x; });
+}
+// Guarda páginas ya compuestas (lienzos) como un PNG con todas apiladas o como un PDF de varias páginas.
+async function savePages(pages, format, base) {
+  if (format === "png") {
+    const GAP = 30, W = Math.max(...pages.map(p => p.width)), H = pages.reduce((a, p) => a + p.height, 0) + GAP * (pages.length - 1);
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    let y = 0; for (const p of pages) { g.drawImage(p, 0, y); y += p.height + GAP; }
+    download(await new Promise(r => cv.toBlob(r, "image/png")), base + ".png");
+  } else {
+    const jpegs = [];
+    for (const p of pages) jpegs.push({ jpeg: new Uint8Array(await (await new Promise(r => p.toBlob(r, "image/jpeg", 0.92))).arrayBuffer()), w: p.width, h: p.height });
+    download(jpegsToPdf(jpegs), base + ".pdf");
+  }
+}
 async function composeAllMosaics() {
   const c = readControls(), cfg = c.cfg, start = c.lead, ns = [1, 2, 3].filter(n => mosaicLeads(start, n).every(l => l <= MAX_LEAD && leadExists(cfg, l)));
   if (!ns.length) throw new Error("no hay alcances suficientes para ningún mosaico");
@@ -2152,8 +2171,7 @@ async function composeAllMosaics() {
     const tl = mosaicLeads(start, n), sets = new Array(MOSAIC_N), queue = [...sets.keys()]; let done = 0;
     const worker = async () => { while (queue.length) { const i = queue.shift(); sets[i] = await loadSet(c.tA, tl[i], cfg); setProgress(`Exportando mosaico ${k + 1}/${ns.length}: descargando ${++done}/${MOSAIC_N}…`); } };
     await Promise.all([worker(), worker()]);
-    const ctxs = tl.map((l, i) => { const x = newCtx(), t = c.tA + l * HOUR;
-      Object.assign(x, { cfg, filter: state.filter, layers: compute(cfg, sets[i], null, state.orog), meta: { a: { run: `salida ${shortStamp(c.tA)}`, fc: fcText(c.tA, l), tileLabel: tileLabel(t) } }, images: {}, arrowCache: new Map(), contourCache: {}, marksCache: {}, shown: { a: true, b: false, diff: false } }); return x; });
+    const ctxs = tileCtxs(c, cfg, tl, sets);
     const cvs = mosaicTileCanvases(ctxs);
     pages.push({ cvs, head: { vt: cfg.label, kd: `Mosaico ${n}/3`, run: `UKV 2 km · salida ${shortStamp(c.tA)} · ${fcText(c.tA, tl[0])} → ${fcText(c.tA, tl[MOSAIC_N - 1])}` }, last: k === ns.length - 1 });
   }
@@ -2165,19 +2183,45 @@ async function exportAllMosaics(format) {
   try {
     const { pages, skipped } = await composeAllMosaics();
     const base = exportName(format).replace(/(mosaico|mosaic)\d/, EN ? "mosaics" : "mosaicos").replace(/\.\w+$/, "");
-    if (format === "png") {
-      const GAP = 30, W = Math.max(...pages.map(p => p.width)), H = pages.reduce((a, p) => a + p.height, 0) + GAP * (pages.length - 1);
-      const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
-      let y = 0; for (const p of pages) { g.drawImage(p, 0, y); y += p.height + GAP; }
-      download(await new Promise(r => cv.toBlob(r, "image/png")), base + ".png");
-    } else {
-      const jpegs = [];
-      for (const p of pages) jpegs.push({ jpeg: new Uint8Array(await (await new Promise(r => p.toBlob(r, "image/jpeg", 0.92))).arrayBuffer()), w: p.width, h: p.height });
-      download(jpegsToPdf(jpegs), base + ".pdf");
-    }
+    await savePages(pages, format, base);
     setStatus(skipped.length ? `Mosaico${skipped.length > 1 ? "s" : ""} ${skipped.join(", ")} no exportado${skipped.length > 1 ? "s" : ""}: faltan alcances en esta salida.` : "");
   } catch (e) { setStatus("No se pudo exportar: " + e.message); }
   finally { btn.textContent = old; syncControls(); }
+}
+// ---------- Generador de mapas: varios fotogramas por página, en una cuadrícula ----------
+const GEN_MAX = 60; // fotogramas por exportación (≈ 4 MB cada uno)
+function genPlan() {
+  const cfg = VARIABLES[$("variable").value], from = Number($("genFrom").value || currentLead()), to = Number($("genTo").value || from + 24), step = Number($("genStep").value);
+  const [cols, rows] = $("genGrid").value.split("x").map(Number), leads = [];
+  for (let l = from; l <= to && leads.length < GEN_MAX; l += step) if (l <= MAX_LEAD && l >= 0 && leadExists(cfg, l)) leads.push(l);
+  return { cfg, leads, cols, rows, per: cols * rows };
+}
+function genInfo() {
+  const { leads, per } = genPlan(), n = leads.length;
+  $("genInfo").textContent = n ? (EN ? `${n} frame${n > 1 ? "s" : ""} · ${Math.ceil(n / per)} page${Math.ceil(n / per) > 1 ? "s" : ""} · ≈ ${n * 4} MB to download`
+    : `${n} fotograma${n > 1 ? "s" : ""} · ${Math.ceil(n / per)} página${Math.ceil(n / per) > 1 ? "s" : ""} · ≈ ${n * 4} MB a descargar`) : "Ningún alcance disponible en ese intervalo.";
+}
+async function exportGenerator(format) {
+  const { cfg, leads, cols, rows, per } = genPlan();
+  if (!leads.length) { setStatus("Ningún alcance disponible en ese intervalo."); return; }
+  const btns = [...$("mapgen").querySelectorAll("button")], old = $(format === "png" ? "genPng" : "genPdf").textContent; btns.forEach(b => { b.disabled = true; });
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    const c = readControls();
+    const st = await loadStatics(c.tA, false); if (!state.orog) state.orog = st.orog; if (!state.land) state.land = st.land; rebuildCellMask();
+    const pages = [], np = Math.ceil(leads.length / per); let done = 0;
+    for (let pg = 0; pg < np; pg++) {
+      const tl = leads.slice(pg * per, (pg + 1) * per), sets = new Array(tl.length), queue = [...sets.keys()];
+      const worker = async () => { while (queue.length) { const i = queue.shift(); sets[i] = await loadSet(c.tA, tl[i], cfg); setProgress(EN ? `Generating maps: downloading ${++done}/${leads.length}…` : `Generando mapas: descargando ${++done}/${leads.length}…`); } };
+      await Promise.all([worker(), worker()]);
+      const cvs = mosaicTileCanvases(tileCtxs(c, cfg, tl, sets));
+      pages.push(composeMosaicExport(cvs, { vt: cfg.label, kd: `${EN ? "Maps" : "Mapas"} ${pg + 1}/${np}`, run: `UKV 2 km · salida ${shortStamp(c.tA)} · ${fcText(c.tA, tl[0])}${tl.length > 1 ? ` → ${fcText(c.tA, tl[tl.length - 1])}` : ""}` }, { legend: false, footer: true, cols, rows }));
+      setProgress(EN ? `Generating maps: page ${pg + 1}/${np} ready…` : `Generando mapas: página ${pg + 1}/${np} lista…`);
+    }
+    await savePages(pages, format, exportName(format).replace(/(mosaico|mosaic)\d/, EN ? "maps" : "mapas").replace(/\.\w+$/, ""));
+    setStatus("");
+  } catch (e) { setStatus("No se pudo generar: " + e.message); }
+  finally { $(format === "png" ? "genPng" : "genPdf").textContent = old; syncControls(); }
 }
 async function exportMaps(format) {
   if (!state.layers || !panels.length) { setStatus("No hay mapas que exportar todavía."); return; }
@@ -2342,6 +2386,8 @@ function init() {
     if (state.mosaic > 0 && state.region === "uk") { $("region").value = "uk-sq"; state.region = "uk-sq"; state.view = null; } // recuadros casi cuadrados
     refreshLeads(currentLead()); syncControls(); buildPanels(); update();
   });
+  for (const id of ["genFrom", "genTo", "genStep", "genGrid"]) $(id).addEventListener("input", genInfo); genInfo();
+  $("genPng").onclick = () => exportGenerator("png"); $("genPdf").onclick = () => exportGenerator("pdf");
   $("mosaicPng3").onclick = () => exportAllMosaics("png"); $("mosaicPdf3").onclick = () => exportAllMosaics("pdf");
   $("gridptsw").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
