@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visor sinóptico (modelo global)</title>
+<script>try { const t = localStorage.getItem("ukv.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch { /* sin almacenamiento */ }</script>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#5d6670; --line:#d8dde3; --accent:#256abf; --on-accent:#fff; color-scheme:light dark; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0f1a2e; --card:#16243b; --ink:#e3e9f3; --muted:#9aa9c2; --line:#2a3a58; --accent:#6da7ec; --on-accent:#0d1b2e; } }
+  :root[data-theme="dark"] { color-scheme:dark; --bg:#0f1a2e; --card:#16243b; --ink:#e3e9f3; --muted:#9aa9c2; --line:#2a3a58; --accent:#6da7ec; --on-accent:#0d1b2e; }
+  :root[data-theme="light"] { color-scheme:light; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:12px 16px; background:var(--bg); color:var(--ink); font:15px/1.4 system-ui,sans-serif; }
+  main { max-width:1300px; margin:0 auto; }
+  header.top { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  h1 { font-size:1.15rem; margin:0; }
+  .sub { color:var(--muted); margin:2px 0 0; font-size:.85rem; }
+  a { color:var(--accent); }
+  .bar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:flex-end; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:10px; }
+  .bar label { display:flex; flex-direction:column; gap:2px; font-size:.78rem; color:var(--muted); }
+  input, select, button { font:inherit; font-size:.9rem; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:6px; padding:4px 8px; }
+  button { cursor:pointer; } button:disabled { opacity:.5; cursor:default; }
+  .seg { display:inline-flex; } .seg button { border-radius:0; margin-left:-1px; } .seg button:first-child { border-radius:6px 0 0 6px; margin-left:0; } .seg button:last-child { border-radius:0 6px 6px 0; }
+  .seg button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  .seg.lang { opacity:.65; font-size:.7rem; } .seg.lang button { padding:2px 6px; font-size:.7rem; } .seg.lang:hover { opacity:1; }
+  #lead { width:min(420px, 80vw); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px; position:relative; }
+  canvas { display:block; width:100%; height:auto; border-radius:6px; background:#fff; }
+  #tip { position:absolute; pointer-events:none; background:rgba(20,26,36,.92); color:#fff; font-size:.8rem; padding:5px 8px; border-radius:6px; white-space:nowrap; display:none; }
+  #status { color:var(--muted); font-size:.85rem; min-height:1.3em; margin:6px 2px; }
+  #status.prog { color:var(--accent); }
+</style>
+</head>
+<body>
+<script src="i18n.js"></script>
+<main>
+  <header class="top">
+    <div>
+      <h1>Visor sinóptico (modelo global)</h1>
+      <p class="sub">Met Office, modelo global de 10 km (datos abiertos en AWS): presión a nivel del mar, T850 y Z500 sobre el Atlántico Norte y Europa. <a href="index.html">← Visor UKV</a></p>
+    </div>
+    <span class="seg lang" id="langsw" role="group" aria-label="Idioma / Language"><button data-lg="es" aria-pressed="true" title="Español">ES</button><button data-lg="en" aria-pressed="false" title="English">EN</button></span>
+  </header>
+  <div class="bar">
+    <label>Vista
+      <span class="seg" id="viewsw" role="group" aria-label="Vista">
+        <button data-v="sfc" aria-pressed="true" title="Presión a nivel del mar: isobaras y altas/bajas">Superficie</button>
+        <button data-v="up" aria-pressed="false" title="T850 en color y altura de 500 hPa en isolíneas">500 y 850 hPa</button>
+      </span>
+    </label>
+    <label>Salida
+      <span><input type="date" id="date"> <select id="run"><option value="0">00Z</option><option value="6">06Z</option><option value="12">12Z</option><option value="18">18Z</option></select></span>
+    </label>
+    <label>Fotogramas
+      <select id="step"><option value="1">Todos (cada 1 h)</option><option value="3" selected>Cada 3 h</option><option value="6">Cada 6 h</option></select>
+    </label>
+    <label>Alcance de la salida: <b id="leadtxt"></b>
+      <span><button id="prev" title="Alcance anterior">◀</button> <input type="range" id="lead" min="0" max="0" step="1" value="0"> <button id="next" title="Alcance siguiente">▶</button></span>
+    </label>
+    <button id="png" title="Descarga el mapa en PNG">⬇ PNG</button>
+  </div>
+  <div id="status" role="status"></div>
+  <div class="card"><canvas id="map" width="1200" height="1040"></canvas><div id="tip"></div></div>
+</main>
+<script type="module" src="sinoptico.js"></script>
+</body>
+</html>
