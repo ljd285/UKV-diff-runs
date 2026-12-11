@@ -27,6 +27,9 @@
   #lead { width:min(420px, 80vw); }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px; position:relative; }
   canvas { display:block; width:100%; height:auto; border-radius:6px; background:#fff; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:8px; margin:0 0 10px; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:6px 10px; display:flex; flex-direction:column; gap:1px; }
+  .stat span { font-size:.74rem; color:var(--muted); } .stat b { font-size:.95rem; font-weight:600; } .stat small { color:var(--muted); font-weight:400; }
   #tip { position:absolute; pointer-events:none; background:rgba(20,26,36,.92); color:#fff; font-size:.8rem; padding:5px 8px; border-radius:6px; white-space:nowrap; display:none; }
   #status { color:var(--muted); font-size:.85rem; min-height:1.3em; margin:6px 2px; }
   #status.prog { color:var(--accent); }
@@ -60,7 +63,18 @@
     </label>
     <button id="png" title="Descarga el mapa en PNG">⬇ PNG</button>
   </div>
+  <div class="bar" id="fbar">
+    <label>Filtro de valores
+      <span><select id="fvar"></select> <select id="fop"><option value="none">Sin filtro</option><option value="lt">menor que</option><option value="gt">mayor que</option><option value="between">entre (rango)</option></select>
+        <input type="number" id="fv1" step="any" size="5" style="width:5.2em" disabled> <input type="number" id="fv2" step="any" style="width:5.2em" disabled hidden></span>
+    </label>
+    <label>Atajos <span id="fpresets" class="seg"></span></label>
+    <label>Zona de las estadísticas
+      <select id="scope"><option value="all">Todo el recorte</option><option value="uk">Reino Unido e Irlanda</option><option value="weu">Europa occidental</option></select>
+    </label>
+  </div>
   <div id="status" role="status"></div>
+  <div id="stats" class="stats"></div>
   <div class="card"><canvas id="map" width="1200" height="1040"></canvas><div id="tip"></div></div>
 </main>
 <script type="module" src="sinoptico.js"></script>

@@ -417,3 +417,8 @@ Del documento «Mejoras» (14 ideas) se hace primero lo más sencillo:
 ## Ciudades en el mosaico (11 dic)
 
 - En los **mosaicos exportados** (PNG/PDF de uno o de los 3 mosaicos y el generador de mapas) ya no se dibujan los puntos de las ciudades (`noCities` en los recuadros de exportación); en el **mosaico en pantalla** los puntos son un 45 % más pequeños (radios ×0,55). Los mapas individuales y su exportación no cambian.
+
+## Estadísticas y filtro en el visor sinóptico (11 dic)
+
+- **Estadísticas** (tarjetas bajo los controles, sobre las celdas de la **zona elegida**: todo el recorte, Reino Unido e Irlanda o Europa occidental; la zona se dibuja con un recuadro rosa discontinuo; los % de área ponderan cada celda por su superficie real, ≈ cos(lat)). *Superficie*: presión mínima y máxima con su posición, % de área bajo 1000 hPa, bajo 990 hPa y sobre 1030 hPa, y nº de bajas/altas. *500 y 850 hPa*: T850 y Z500 mínimas y máximas (con posición), % de área con T850 < 0 y < −10 °C y con Z500 < 540 y > 564 dam.
+- **Filtro de valores** (atenúa, no oculta: 80 % hacia el blanco, como en el visor UKV): sobre la presión en *Superficie* y sobre T850 o Z500 en *500 y 850 hPa*; operadores menor que / mayor que / entre y atajos (p. ej. < 1000 hPa; T850 < 0, −5, −10 °C; Z500 < 540 dam). Atenúa el relleno (las isolíneas, la costa y las A/B no se filtran). La cabecera del mapa y del PNG añade «resaltado: …» y se añade la tarjeta «celdas que cumplen el filtro». Filtro y zona van en el `#hash`.
