@@ -50,7 +50,17 @@ function getField(tRun, lead, kind) {
 }
 
 // ---------- Estado y controles ----------
-const state = { view: "sfc", fields: null, tRun: 0, lead: 0, token: 0 };
+const state = { view: "sfc", fields: null, tRun: 0, lead: 0, token: 0, filter: { key: "p", op: "none", a: NaN, b: NaN }, scope: "all" };
+// Variables que se pueden filtrar en cada vista, con sus atajos
+const FVARS = { p: { label: "Presión (hPa)", unit: "hPa", dec: 0, presets: [["< 1000", "lt", 1000], ["< 990", "lt", 990], ["> 1030", "gt", 1030]] },
+  t: { label: "T850 (°C)", unit: "°C", dec: 1, presets: [["< 0 °C", "lt", 0], ["< −5 °C", "lt", -5], ["< −10 °C", "lt", -10], ["> 10 °C", "gt", 10]] },
+  z: { label: "Z500 (dam)", unit: "dam", dec: 0, presets: [["< 528", "lt", 528], ["< 540", "lt", 540], ["> 564", "gt", 564]] } };
+const FVIEW = { sfc: ["p"], up: ["t", "z"] };
+const SCOPES = { all: null, uk: { lon0: -11, lon1: 3, lat0: 49, lat1: 61 }, weu: { lon0: -12, lon1: 25, lat0: 35, lat1: 62 } };
+const matcher = f => { const { op, a, b } = f; if (op === "lt" && Number.isFinite(a)) return v => v < a; if (op === "gt" && Number.isFinite(a)) return v => v > a;
+  if (op === "between" && Number.isFinite(a) && Number.isFinite(b)) { const lo = Math.min(a, b), hi = Math.max(a, b); return v => v >= lo && v <= hi; } return null; };
+const filterText = () => { const f = state.filter, m = matcher(f); if (!m) return ""; const u = FVARS[f.key].unit, n = FVARS[f.key].label.split(" ")[0];
+  return `${n} ${f.op === "lt" ? "<" : f.op === "gt" ? ">" : ""} ${f.op === "between" ? `${Math.min(f.a, f.b)}–${Math.max(f.a, f.b)}` : f.a} ${u}`; };
 let leads = [];
 const runTime = () => { const [y, m, d] = $("date").value.split("-").map(Number); return Date.UTC(y, m - 1, d) + Number($("run").value) * HOUR; };
 const setStatus = (msg, prog) => { const s = $("status"); s.textContent = msg; s.className = prog ? "prog" : ""; };
@@ -62,7 +72,10 @@ function buildLeads(want) {
   $("lead").value = best;
 }
 const currentLead = () => leads[Number($("lead").value)];
-function saveHash() { history.replaceState(null, "", `#d=${$("date").value}&r=${$("run").value}&l=${currentLead()}&v=${state.view}&s=${$("step").value}`); }
+function saveHash() {
+  const f = state.filter, m = matcher(f);
+  history.replaceState(null, "", `#d=${$("date").value}&r=${$("run").value}&l=${currentLead()}&v=${state.view}&s=${$("step").value}&sc=${state.scope}${m ? `&fk=${f.key}&fo=${f.op}&fa=${f.a}${f.op === "between" ? `&fb=${f.b}` : ""}` : ""}`);
+}
 
 async function latestRun() { // la salida más reciente con ficheros: se sondean las últimas 8 (cada 6 h)
   const now = Date.now(), base = Math.floor(now / (6 * HOUR)) * 6 * HOUR;
@@ -83,10 +96,10 @@ async function refresh() {
     if (token !== state.token) return;
     state.fields = Object.fromEntries(kinds.map((k, i) => [k, fs[i]]));
     state.bytes = fs.reduce((a, f) => a + f.bytes, 0);
-    draw($("map"), 1); setStatus(`${(state.bytes / 1e6).toFixed(1)} MB`);
+    draw($("map"), 1); renderStats(); setStatus(`${(state.bytes / 1e6).toFixed(1)} MB`);
   } catch (e) {
     if (token !== state.token) return;
-    state.fields = null; draw($("map"), 1);
+    state.fields = null; draw($("map"), 1); renderStats();
     setStatus((EN ? "That run or lead time is not available: " : "No existe esa salida o ese alcance: ") + e.message);
   }
 }
@@ -103,10 +116,11 @@ const P_STOPS = ["#4b6fa8", "#8eaed3", "#cfdcec", "#f2f5f9", "#f8f1e2", "#efe0bd
 const tColor = ramp(T_STOPS, ...T_RANGE), pColor = ramp(P_STOPS, ...P_RANGE);
 const PAD = { top: 62, bottom: 74, side: 12 };
 
-function fieldImage(F, color) {
-  const { nx, ny, data } = F, img = new ImageData(nx, ny);
+function fieldImage(F, color, fv) { // fv: [campo, función] → las celdas que no cumplen el filtro se atenúan (80 % hacia el blanco)
+  const { nx, ny, data } = F, img = new ImageData(nx, ny), DIM = 0.8;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const v = data[j * nx + i], o = ((ny - 1 - j) * nx + i) * 4, c = Number.isFinite(v) ? color(v) : [255, 255, 255];
+    const v = data[j * nx + i], o = ((ny - 1 - j) * nx + i) * 4; let c = Number.isFinite(v) ? color(v) : [255, 255, 255];
+    if (fv && !fv[1](fv[0].data[j * nx + i])) c = c.map(x => x * (1 - DIM) + 255 * DIM);
     img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
   }
   const cv = document.createElement("canvas"); cv.width = nx; cv.height = ny; cv.getContext("2d").putImageData(img, 0, 0); return cv;
@@ -144,14 +158,14 @@ function draw(cv, scale) {
   const title = state.view === "sfc" ? (EN ? "Mean sea level pressure" : "Presión a nivel del mar") : (EN ? "T850 and Z500" : "T850 y Z500");
   g.fillStyle = "#1b1f24"; g.font = `700 ${22 * s}px ${FONT}`; g.fillText(`${title} · ${EN ? "global model 10 km" : "modelo global 10 km"}`, X0, 28 * s);
   g.fillStyle = "#5d6670"; g.font = `${14 * s}px ${FONT}`;
-  g.fillText(`${EN ? "run" : "salida"} ${stamp(state.tRun)} · +${state.lead} h · ${EN ? "valid" : "válido"} ${stamp(state.tRun + state.lead * HOUR)}`, X0, 50 * s);
+  g.fillText(`${EN ? "run" : "salida"} ${stamp(state.tRun)} · +${state.lead} h · ${EN ? "valid" : "válido"} ${stamp(state.tRun + state.lead * HOUR)}${filterText() ? ` · ${EN ? "highlighted" : "resaltado"}: ${filterText()}` : ""}`, X0, 50 * s);
   g.save(); g.beginPath(); g.rect(X0, Y0, mapW, mapH); g.clip();
   const fs = state.fields, ref = fs && Object.values(fs)[0];
   const gx = F => (i => px(F.lon[0] + i * (F.lon[F.nx - 1] - F.lon[0]) / (F.nx - 1))), gy = F => (j => py(F.lat[0] + j * (F.lat[F.ny - 1] - F.lat[0]) / (F.ny - 1)));
   if (fs) {
-    const F0 = state.view === "sfc" ? fs.p : fs.t, color = state.view === "sfc" ? pColor : tColor;
+    const F0 = state.view === "sfc" ? fs.p : fs.t, color = state.view === "sfc" ? pColor : tColor, fm = matcher(state.filter);
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
-    g.drawImage(fieldImage(F0, color), px(F0.lon[0]), py(F0.lat[F0.ny - 1]), px(F0.lon[F0.nx - 1]) - px(F0.lon[0]), py(F0.lat[0]) - py(F0.lat[F0.ny - 1]));
+    g.drawImage(fieldImage(F0, color, fm && fs[state.filter.key] ? [fs[state.filter.key], fm] : null), px(F0.lon[0]), py(F0.lat[F0.ny - 1]), px(F0.lon[F0.nx - 1]) - px(F0.lon[0]), py(F0.lat[0]) - py(F0.lat[F0.ny - 1]));
   }
   g.lineJoin = "round"; g.strokeStyle = "#2b2b2b"; g.lineWidth = 0.9 * s;
   for (const l of COAST) { g.beginPath(); l.forEach(([lo, la], k) => k ? g.lineTo(px(lo), py(la)) : g.moveTo(px(lo), py(la))); g.stroke(); }
@@ -191,6 +205,8 @@ function draw(cv, scale) {
     lines(fs.z, range(450, 600, 6), v => v % 30 === 0, 12, "#111", [], 1);
   }
   g.restore();
+  const sb = SCOPES[state.scope]; // recuadro de la zona de las estadísticas
+  if (sb) { g.save(); g.strokeStyle = "#d6246e"; g.lineWidth = 1.6 * s; g.setLineDash([7 * s, 5 * s]); g.strokeRect(px(sb.lon0), py(sb.lat1), px(sb.lon1) - px(sb.lon0), py(sb.lat0) - py(sb.lat1)); g.restore(); }
   g.strokeStyle = "#9aa3ad"; g.lineWidth = 1 * s; g.strokeRect(X0, Y0, mapW, mapH);
   // leyenda
   const lx = X0, ly = Y0 + mapH + 22 * s, lw = 300 * s, color = state.view === "sfc" ? pColor : tColor, [lo, hi] = state.view === "sfc" ? P_RANGE : T_RANGE;
@@ -204,6 +220,51 @@ function draw(cv, scale) {
   g.fillText(EN ? "UKV data viewer · Data: Met Office global model 10 km (CC BY-SA 4.0), no warranty" : "Visor de datos UKV · Datos: Met Office, modelo global 10 km (CC BY-SA 4.0), sin garantía", lx + lw + 24 * s, ly + 30 * s);
   cv._geo = { X0, Y0, mapW, mapH, s };
 }
+
+// ---------- Estadísticas ----------
+const place = (F, k) => { const i = k % F.nx, j = (k / F.nx) | 0, la = F.lat[j], lo = F.lon[i]; return `${Math.abs(la).toFixed(1)}°${la >= 0 ? "N" : "S"} ${Math.abs(lo).toFixed(1)}°${lo >= 0 ? "E" : (EN ? "W" : "O")}`; };
+function renderStats() {
+  const el = $("stats"), fs = state.fields;
+  if (!fs) { el.innerHTML = ""; return; }
+  const F0 = Object.values(fs)[0], { nx, ny } = F0, sb = SCOPES[state.scope] ?? BOX;
+  const dlat = (F0.lat[ny - 1] - F0.lat[0]) / (ny - 1), dlon = (F0.lon[nx - 1] - F0.lon[0]) / (nx - 1);
+  const rowArea = Float64Array.from(F0.lat, la => (111.195 * Math.abs(dlat)) * (111.195 * Math.abs(dlon) * Math.cos(la * Math.PI / 180)));
+  const cells = []; // índices de las celdas dentro de la zona
+  for (let j = 0; j < ny; j++) { if (F0.lat[j] < sb.lat0 || F0.lat[j] > sb.lat1) continue; for (let i = 0; i < nx; i++) if (F0.lon[i] >= sb.lon0 && F0.lon[i] <= sb.lon1) cells.push(j * nx + i); }
+  let total = 0; for (const k of cells) total += rowArea[(k / nx) | 0];
+  const share = test => { let a = 0; for (const k of cells) if (test(k)) a += rowArea[(k / nx) | 0]; return total ? `${(100 * a / total).toFixed(1)} % <small>≈ ${String(Math.round(a)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f")} km²</small>` : "—"; };
+  const ext = (key, dec, unit) => { const d = fs[key].data; let mn = Infinity, mx = -Infinity, kmn = -1, kmx = -1; for (const k of cells) { const v = d[k]; if (v < mn) { mn = v; kmn = k; } if (v > mx) { mx = v; kmx = k; } }
+    return cells.length ? [[`${FVARS[key].label.split(" ")[0]} · ${EN ? "minimum" : "mínima"}`, `${mn.toFixed(dec)} ${unit} <small>${place(F0, kmn)}</small>`], [`${FVARS[key].label.split(" ")[0]} · ${EN ? "maximum" : "máxima"}`, `${mx.toFixed(dec)} ${unit} <small>${place(F0, kmx)}</small>`]] : []; };
+  const below = (key, v) => k => fs[key].data[k] < v, above = (key, v) => k => fs[key].data[k] > v;
+  let tiles = [];
+  if (state.view === "sfc") {
+    const ex = extrema(fs.p).filter(e => { const la = F0.lat[0] + e.j * dlat, lo = F0.lon[0] + e.i * dlon; return la >= sb.lat0 && la <= sb.lat1 && lo >= sb.lon0 && lo <= sb.lon1; });
+    tiles = [...ext("p", 1, "hPa"), ["Presión < 1000 hPa", share(below("p", 1000))], ["Presión < 990 hPa", share(below("p", 990))], ["Presión > 1030 hPa", share(above("p", 1030))],
+      [EN ? "Lows / highs" : "Bajas / altas", `${ex.filter(e => e.t === "B" || e.t === "L").length} / ${ex.filter(e => e.t === "A" || e.t === "H").length}`]];
+  } else {
+    tiles = [...ext("t", 1, "°C"), ["T850 < 0 °C", share(below("t", 0))], ["T850 < −10 °C", share(below("t", -10))], ...ext("z", 0, "dam"), ["Z500 < 540 dam", share(below("z", 540))], ["Z500 > 564 dam", share(above("z", 564))]];
+  }
+  const fm = matcher(state.filter);
+  if (fm && fs[state.filter.key]) tiles.push(["Celdas que cumplen el filtro", share(k => fm(fs[state.filter.key].data[k]))]);
+  el.innerHTML = tiles.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join("");
+}
+
+// ---------- Filtro: controles ----------
+function syncFilterUI() {
+  const keys = FVIEW[state.view], f = state.filter;
+  if (!keys.includes(f.key)) f.key = keys[0];
+  $("fvar").innerHTML = keys.map(k => `<option value="${k}">${FVARS[k].label}</option>`).join(""); $("fvar").value = f.key;
+  $("fop").value = f.op; $("fv1").disabled = f.op === "none"; $("fv2").hidden = f.op !== "between"; $("fv2").disabled = f.op !== "between";
+  $("fv1").value = Number.isFinite(f.a) ? f.a : ""; $("fv2").value = Number.isFinite(f.b) ? f.b : "";
+  $("fpresets").innerHTML = ""; for (const [label, op, v] of FVARS[f.key].presets) { const b = document.createElement("button"); b.textContent = label; b.onclick = () => { Object.assign(state.filter, { op, a: v, b: NaN }); syncFilterUI(); applyFilter(); }; $("fpresets").append(b); }
+  const off = document.createElement("button"); off.textContent = "✕"; off.title = "Quitar el filtro"; off.onclick = () => { Object.assign(state.filter, { op: "none", a: NaN, b: NaN }); syncFilterUI(); applyFilter(); }; $("fpresets").append(off);
+}
+function applyFilter() { saveHash(); if (state.fields) { draw($("map"), 1); renderStats(); } }
+$("fvar").onchange = () => { state.filter.key = $("fvar").value; Object.assign(state.filter, { op: "none", a: NaN, b: NaN }); syncFilterUI(); applyFilter(); };
+$("fop").onchange = () => { state.filter.op = $("fop").value; syncFilterUI(); applyFilter(); };
+$("fv1").oninput = () => { state.filter.a = $("fv1").value === "" ? NaN : Number($("fv1").value); applyFilter(); };
+$("fv2").oninput = () => { state.filter.b = $("fv2").value === "" ? NaN : Number($("fv2").value); applyFilter(); };
+$("scope").onchange = () => { state.scope = $("scope").value; saveHash(); if (state.fields) { draw($("map"), 1); renderStats(); } };
 
 // ---------- Interacción ----------
 const tip = $("tip");
@@ -231,7 +292,7 @@ $("png").onclick = () => {
   cv.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `sinoptico_${state.view}_${cycleName(state.tRun)}_+${state.lead}h.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }, "image/png");
   draw($("map"), 1);
 };
-$("viewsw").querySelectorAll("button").forEach(b => { b.onclick = () => { state.view = b.dataset.v; $("viewsw").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); refresh(); }; });
+$("viewsw").querySelectorAll("button").forEach(b => { b.onclick = () => { state.view = b.dataset.v; $("viewsw").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); Object.assign(state.filter, { op: "none", a: NaN, b: NaN }); syncFilterUI(); refresh(); }; });
 const step = d => { const v = Math.min(Number($("lead").max), Math.max(0, Number($("lead").value) + d)); $("lead").value = v; refresh(); };
 $("prev").onclick = () => step(-1); $("next").onclick = () => step(1);
 let tm; $("lead").addEventListener("input", () => { $("leadtxt").textContent = `+${currentLead()} h · ${stamp(runTime() + currentLead() * HOUR)}`; clearTimeout(tm); tm = setTimeout(refresh, 250); });
@@ -245,6 +306,9 @@ window.addEventListener("hashchange", () => location.reload());
   if (q.get("d") && q.get("r") != null) { $("date").value = q.get("d"); $("run").value = q.get("r"); } else { t = await latestRun(); $("date").value = new Date(t).toISOString().slice(0, 10); $("run").value = String(new Date(t).getUTCHours()); }
   if (q.get("s")) $("step").value = q.get("s");
   if (q.get("v") && VIEWS[q.get("v")]) { state.view = q.get("v"); $("viewsw").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === state.view)); }
+  if (q.get("sc") && q.get("sc") in SCOPES) { state.scope = q.get("sc"); $("scope").value = state.scope; }
+  if (q.get("fk") && FVARS[q.get("fk")] && FVIEW[state.view].includes(q.get("fk"))) Object.assign(state.filter, { key: q.get("fk"), op: q.get("fo") ?? "none", a: Number(q.get("fa")), b: q.get("fb") != null ? Number(q.get("fb")) : NaN });
+  syncFilterUI();
   buildLeads(Number(q.get("l") ?? 12));
   refresh();
 }
