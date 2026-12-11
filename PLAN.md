@@ -395,3 +395,7 @@ Del documento «Mejoras» (14 ideas) se hace primero lo más sencillo:
 - Color = temperatura a 1,5 m solo por debajo de 4 °C (4 → −12 °C, de azul pálido a violeta/magenta). Opacidad = favorabilidad radiativa: producto de «cielo despejado» (1 con ≤ 25 % de nubes, 0 con ≥ 65 %) y «calma» (1 con ≤ 5,5 mph, 0 con ≥ 13 mph). Así se distingue la helada con cielo despejado y calma (opaca) de la que viene con nubes o viento (tenue).
 - «Helada radiativa» (estadística y tooltip) = T < 0 °C con favorabilidad ≥ 50 %. Es una heurística sobre campos del modelo, no una variable del Met Office; la helada en el suelo puede darse con 2–3 °C a 1,5 m (por eso se pinta hasta 4 °C y hay estadística < 2 °C).
 - Filtro de valores (atenuar) sobre la temperatura; atajos T < 2, < 0, < −5 °C. Variantes oscuro/claro y favorito «Helada por radiación». Sin isolíneas ni flechas.
+
+## Exportar los 3 mosaicos sin leyenda en «Nubes, lluvia y nieve» (10 dic)
+
+- En el PDF/PNG de los 3 mosaicos del compuesto «Nubes, lluvia y nieve» ya no se dibuja la columna de leyenda (los demás compuestos la conservan). Las páginas siguen siendo apaisadas, con la cuadrícula 3×2 centrada.
