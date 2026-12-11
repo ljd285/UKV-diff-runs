@@ -26,6 +26,8 @@
   h1 { font-size:1.15rem; margin:0; }
   .sub { color:var(--muted); margin:2px 0 0; font-size:.85rem; }
   .layoutsw { display:flex; align-items:center; gap:8px; font-size:.8rem; color:var(--muted); }
+  a.toplink { font-size:.8rem; color:var(--accent); text-decoration:none; border:1px solid var(--line); border-radius:6px; padding:3px 8px; }
+  a.toplink:hover { background:var(--card); }
   .seg.lang { opacity:.65; font-size:.7rem; }
   .seg.lang button { padding:2px 6px; font-size:.7rem; }
   .seg.lang:hover, .seg.lang:focus-within { opacity:1; }
@@ -214,6 +216,7 @@
       <button id="pdfBtn" title="Descarga los mapas que ves (con cabecera y leyenda) como PDF">⬇ PDF</button>
       <button id="shareBtn" title="Copia un enlace con la variable, la fecha, el alcance, la zona y los ajustes actuales">🔗 Copiar enlace</button>
       <button id="helpBtn" title="Atajos de teclado (?)">⌨ Atajos</button>
+      <a href="sinoptico.html" class="toplink" title="Abre el visor sinóptico del modelo global (presión, T850 y Z500 en el Atlántico Norte y Europa)">Sinóptico (global)</a>
       <span class="seg lang" id="langsw" role="group" aria-label="Idioma / Language"><button data-lg="es" aria-pressed="true" title="Español">ES</button><button data-lg="en" aria-pressed="false" title="English">EN</button></span>
       Tema
       <span class="seg" id="themesw" role="group" aria-label="Tema de color">
