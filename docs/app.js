@@ -2285,11 +2285,35 @@ function initShortcuts() {
   });
 }
 
+// ---------- Última salida disponible ----------
+function fmtAge(ms) {
+  const m = Math.max(0, Math.floor(ms / 60e3)), h = Math.floor(m / 60);
+  return h ? `${h} h ${pad(m % 60)} min` : `${m} min`;
+}
+function updateLatestAge() {
+  const t = defaultCycle(); if (t === undefined) return;
+  const avail = t + AVAILABLE_AFTER_H * HOUR, d = new Date(t);
+  const sel = Date.UTC(...$("date").value.split("-").map((x, i) => i === 1 ? x - 1 : +x)) + Number($("run").value) * HOUR;
+  const isLatest = sel === t;
+  $("gotoLatest").disabled = isLatest;
+  $("latestAge").textContent = `${pad(d.getUTCHours())}Z ${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)} disponible desde hace ${fmtAge(Date.now() - avail)}` + (isLatest ? "" : " · mostrando una salida anterior");
+}
+function goToLatest() {
+  const d = new Date(defaultCycle());
+  $("date").value = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  $("run").value = pad(d.getUTCHours());
+  refreshLeads(currentLead()); update(); updateLatestAge();
+}
+
 // ---------- Eventos ----------
 function init() {
   const t = defaultCycle(), d = new Date(t);
   $("date").value = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
   $("run").value = pad(d.getUTCHours());
+  $("gotoLatest").addEventListener("click", goToLatest);
+  for (const id of ["date", "run"]) $(id).addEventListener("input", updateLatestAge);
+  setInterval(updateLatestAge, 30e3);
+  setTimeout(updateLatestAge, 0);
 
   $("variable").innerHTML = GROUPS.map(g =>
     `<optgroup label="${g.label}">${Object.entries(VARIABLES).filter(([, v]) => v.group === g.id)
