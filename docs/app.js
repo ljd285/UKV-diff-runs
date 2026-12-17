@@ -2217,7 +2217,7 @@ async function exportGenerator(format) {
       const worker = async () => { while (queue.length) { const i = queue.shift(); sets[i] = await loadSet(c.tA, tl[i], cfg); setProgress(EN ? `Generating maps: downloading ${++done}/${leads.length}…` : `Generando mapas: descargando ${++done}/${leads.length}…`); } };
       await Promise.all([worker(), worker()]);
       const cvs = mosaicTileCanvases(tileCtxs(c, cfg, tl, sets));
-      pages.push(composeMosaicExport(cvs, { vt: cfg.label, kd: `${EN ? "Maps" : "Mapas"} ${pg + 1}/${np}`, run: `UKV 2 km · salida ${shortStamp(c.tA)} · ${fcText(c.tA, tl[0])}${tl.length > 1 ? ` → ${fcText(c.tA, tl[tl.length - 1])}` : ""}` }, { legend: false, footer: true, cols, rows }));
+      pages.push(composeMosaicExport(cvs, { vt: cfg.label, kd: `${EN ? "Maps" : "Mapas"} ${pg + 1}/${np}`, run: `UKV 2 km · salida ${shortStamp(c.tA)} · ${fcText(c.tA, tl[0])}${tl.length > 1 ? ` → ${fcText(c.tA, tl[tl.length - 1])}` : ""}` }, { legend: $("genLegend").checked, footer: true, cols, rows }));
       setProgress(EN ? `Generating maps: page ${pg + 1}/${np} ready…` : `Generando mapas: página ${pg + 1}/${np} lista…`);
     }
     await savePages(pages, format, exportName(format).replace(/(mosaico|mosaic)\d/, EN ? "maps" : "mapas").replace(/\.\w+$/, ""));
