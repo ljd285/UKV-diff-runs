@@ -427,4 +427,4 @@ Del documento «Mejoras» (14 ideas) se hace primero lo más sencillo:
 Junto a «Última salida» hay un botón que fija la fecha y el ciclo más recientes ya disponibles (misma regla que `defaultCycle`, ciclo + 4,5 h) y un contador «disponible desde hace X h Y min» que se refresca cada 30 s. Si la salida mostrada no es la última, el contador lo indica y el botón queda activo.
 
 ## Leyenda opcional en el generador de mapas
-Casilla «Incluir leyenda» (desactivada por defecto) en el generador: si se marca, cada página lleva la leyenda de la variable a la derecha de la rejilla; el PDF pasa a ser más ancho por ese motivo.
+Casilla «Incluir leyenda» (desactivada por defecto) en el generador: si se marca, cada página lleva la leyenda de la variable bajo la rejilla (`legendBottom` en `composeMosaicExport`), así la orientación de la página la sigue decidiendo solo la rejilla elegida.
