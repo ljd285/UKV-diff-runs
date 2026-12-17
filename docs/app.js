@@ -2121,26 +2121,31 @@ function mosaicTileCanvases(ctxs) {
 const EXPORT_FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
 // Mosaico: los 6 recuadros en una cuadrícula de 3 × 2 con título y leyenda comunes (cada recuadro lleva su etiqueta de hora).
 // `head` = { vt, kd, run }; `showLegend` = false omite la leyenda (en la exportación de los 3 mosaicos va una sola vez al final).
-function composeMosaicExport(tiles, head, { legend = true, footer = true, cols = 3, rows = 2 } = {}) {
+function composeMosaicExport(tiles, head, { legend = true, footer = true, cols = 3, rows = 2, legendBottom = false } = {}) {
   const GAP = 10, M = 40, FONT = EXPORT_FONT;
-  const tw = tiles[0].width, th = tiles[0].height, LW = Math.round(tw * 0.95), LGAP = 36; // leyenda en una columna a la derecha: página apaisada
+  const tw = tiles[0].width, th = tiles[0].height, LGAP = 36; // leyenda en una columna a la derecha (apaisada) o, con legendBottom, en una fila bajo la rejilla
+  const gridW = cols * tw + (cols - 1) * GAP, headH = 110, gridH = rows * th + (rows - 1) * GAP;
   const lg = document.createElement("div"); if (legend) compositeLegend(lg, state.cfg);
   const { rows: lrows, notes } = legend ? legendRows(lg) : { rows: [], notes: [] }, bars = lrows.map(r => r.bar);
+  const LW = legendBottom && bars.length ? Math.min(Math.round(tw * 0.95), Math.floor((gridW - (bars.length - 1) * LGAP) / bars.length)) : Math.round(tw * 0.95);
   const probe = document.createElement("canvas").getContext("2d"); probe.font = `20px ${FONT}`;
-  const noteLines = notes.flatMap(n => wrapText(probe, n, LW));
-  const gridW = cols * tw + (cols - 1) * GAP, headH = 110, gridH = rows * th + (rows - 1) * GAP;
-  const TW = M * 2 + gridW + (legend ? LGAP + LW : 0), H = M + headH + gridH + (footer ? 70 : 30);
+  const noteLines = notes.flatMap(n => wrapText(probe, n, legendBottom ? gridW : LW));
+  const legH = legend && legendBottom ? 24 + (bars.length ? 84 : 0) + (noteLines.length ? 10 + noteLines.length * 28 : 0) : 0;
+  const TW = M * 2 + gridW + (legend && !legendBottom ? LGAP + LW : 0), H = M + headH + gridH + legH + (footer ? 70 : 30);
   const cv = document.createElement("canvas"); cv.width = TW; cv.height = H; const g = cv.getContext("2d");
   g.fillStyle = "#fff"; g.fillRect(0, 0, TW, H);
   g.fillStyle = "#1b1f24"; g.font = `700 40px ${FONT}`; g.fillText(head.vt, M, M + 36);
   g.font = `26px ${FONT}`; g.fillStyle = "#5d6670"; g.fillText(`${head.kd} · ${head.run}`, M, M + 80);
   tiles.forEach((t, i) => { g.drawImage(t, M + (i % cols) * (tw + GAP), M + headH + Math.floor(i / cols) * (th + GAP)); });
-  const lx = M + gridW + LGAP; let y = M + headH + 6;
+  const lx0 = legendBottom ? M : M + gridW + LGAP; let y = legendBottom ? M + headH + gridH + 24 : M + headH + 6;
+  // con la leyenda abajo, las barras van una junto a otra
   bars.forEach((b, i) => {
+    const lx = legendBottom ? lx0 + i * (LW + LGAP) : lx0;
     g.imageSmoothingEnabled = false; g.drawImage(b, lx, y, LW, 20); g.imageSmoothingEnabled = true; g.strokeStyle = "#c9ced6"; g.lineWidth = 1; g.strokeRect(lx + 0.5, y + 0.5, LW - 1, 19);
-    g.font = `22px ${FONT}`; g.fillStyle = "#5d6670"; g.textAlign = "left"; g.fillText(lrows[i].left, lx, y + 48); g.textAlign = "right"; g.fillText(lrows[i].right, lx + LW, y + 48); g.textAlign = "left"; y += 84;
+    g.font = `22px ${FONT}`; g.fillStyle = "#5d6670"; g.textAlign = "left"; g.fillText(lrows[i].left, lx, y + 48); g.textAlign = "right"; g.fillText(lrows[i].right, lx + LW, y + 48); g.textAlign = "left"; if (!legendBottom) y += 84;
   });
-  g.font = `20px ${FONT}`; g.fillStyle = "#5d6670"; y += 10; for (const line of noteLines) { g.fillText(line, lx, y); y += 28; }
+  if (legendBottom && bars.length) y += 84;
+  g.font = `20px ${FONT}`; g.fillStyle = "#5d6670"; y += 10; for (const line of noteLines) { g.fillText(line, lx0, y); y += 28; }
   if (footer) g.fillText(`Visor de datos UKV · Datos: Met Office, modelo UKV 2 km (CC BY-SA 4.0), sin garantía · Generado ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`, M, H - 28);
   return cv;
 }
@@ -2217,7 +2222,7 @@ async function exportGenerator(format) {
       const worker = async () => { while (queue.length) { const i = queue.shift(); sets[i] = await loadSet(c.tA, tl[i], cfg); setProgress(EN ? `Generating maps: downloading ${++done}/${leads.length}…` : `Generando mapas: descargando ${++done}/${leads.length}…`); } };
       await Promise.all([worker(), worker()]);
       const cvs = mosaicTileCanvases(tileCtxs(c, cfg, tl, sets));
-      pages.push(composeMosaicExport(cvs, { vt: cfg.label, kd: `${EN ? "Maps" : "Mapas"} ${pg + 1}/${np}`, run: `UKV 2 km · salida ${shortStamp(c.tA)} · ${fcText(c.tA, tl[0])}${tl.length > 1 ? ` → ${fcText(c.tA, tl[tl.length - 1])}` : ""}` }, { legend: false, footer: true, cols, rows }));
+      pages.push(composeMosaicExport(cvs, { vt: cfg.label, kd: `${EN ? "Maps" : "Mapas"} ${pg + 1}/${np}`, run: `UKV 2 km · salida ${shortStamp(c.tA)} · ${fcText(c.tA, tl[0])}${tl.length > 1 ? ` → ${fcText(c.tA, tl[tl.length - 1])}` : ""}` }, { legend: $("genLegend").checked, legendBottom: true, footer: true, cols, rows }));
       setProgress(EN ? `Generating maps: page ${pg + 1}/${np} ready…` : `Generando mapas: página ${pg + 1}/${np} lista…`);
     }
     await savePages(pages, format, exportName(format).replace(/(mosaico|mosaic)\d/, EN ? "maps" : "mapas").replace(/\.\w+$/, ""));
