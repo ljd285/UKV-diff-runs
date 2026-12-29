@@ -428,3 +428,6 @@ Junto a «Última salida» hay un botón que fija la fecha y el ciclo más recie
 
 ## Leyenda opcional en el generador de mapas
 Casilla «Incluir leyenda» (desactivada por defecto) en el generador: si se marca, cada página lleva la leyenda de la variable bajo la rejilla (`legendBottom` en `composeMosaicExport`), así la orientación de la página la sigue decidiendo solo la rejilla elegida.
+
+## Fronteras interiores: «Naciones y condados»
+Nueva opción (`fr=county`) entre «Naciones y regiones» y «Todas»: dibuja las naciones y los condados en magenta (`230,0,126`), que resalta sobre las isolíneas negras del terreno (se probó frente a cian, naranja y violeta). Criterio B: condados y autoridades unitarias de Inglaterra, con los distritos metropolitanos agrupados en su condado (Greater Manchester, Tyne and Wear…) y los barrios de Londres en Greater London; *principal areas* de Gales; *council areas* de Escocia; los 6 condados de Irlanda del Norte (agrupando sus distritos; los que cruzan dos condados, como Belfast o Newry and Mourne, se asignan a uno). `scripts/build-borders.mjs` genera la capa `condadosTrad` en `borders.json` (69 → 118 KB); las demás capas no cambian.

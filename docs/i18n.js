@@ -59,7 +59,7 @@
     "Descarga los 3 mosaicos en un solo PDF de 3 páginas": "Downloads the 3 mosaics as a single 3-page PDF",
     "Mosaicos": "Mosaics", "Mosaico": "Mosaic",
     "Zona visible": "Visible area", "Zona": "Area", "Puntos de rejilla": "Grid points",
-    "Fronteras interiores": "Interior borders", "Fronteras": "Borders", "Ninguna": "None", "Ninguno": "None",
+    "Fronteras interiores": "Interior borders", "Naciones y condados": "Nations and counties", "Fronteras": "Borders", "Ninguna": "None", "Ninguno": "None",
     "Naciones y regiones de Inglaterra": "Nations and English regions", "Naciones": "Nations",
     "Todas (con condados y autoridades)": "All (with counties and authorities)",
     "Isolíneas": "Contours",
