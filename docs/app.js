@@ -826,13 +826,14 @@ function drawPanel(p) {
   ctx.strokeStyle = `rgba(${haloCol},0.55)`; ctx.lineWidth = 3.6 * dpr; ctx.stroke(coastPath);
   ctx.strokeStyle = `rgba(${lineCol},0.95)`; ctx.lineWidth = 1.7 * dpr; ctx.stroke(coastPath);
   if (state.borders !== "none") { // fronteras interiores, de más fina y tenue (condados) a más gruesa (naciones)
-    const layer = (lines, width, alpha, dash) => {
+    const layer = (lines, width, alpha, dash, color) => {
       const path = new Path2D();
       for (const line of lines) line.forEach(([lon, lat], k) => { const [x, y] = to(lon, lat); k ? path.lineTo(x, y) : path.moveTo(x, y); });
       ctx.setLineDash(dash.map(d => d * dpr)); ctx.strokeStyle = `rgba(${haloCol},${alpha * 0.55})`; ctx.lineWidth = (width + 1.6) * dpr; ctx.stroke(path);
-      ctx.strokeStyle = `rgba(${lineCol},${alpha})`; ctx.lineWidth = width * dpr; ctx.stroke(path); ctx.setLineDash([]);
+      ctx.strokeStyle = `rgba(${color ?? lineCol},${alpha})`; ctx.lineWidth = width * dpr; ctx.stroke(path); ctx.setLineDash([]);
     };
     if (state.borders === "counties") layer(borders.condados, 0.8, 0.5, []);
+    if (state.borders === "county") layer(borders.condadosTrad, 1.4, 0.9, [], "230,0,126"); // condados: magenta, que resalta sobre las isolíneas oscuras del terreno
     if (state.borders === "regions" || state.borders === "counties") layer(borders.regiones, 1.2, 0.7, [5, 3]);
     layer(borders.naciones, 1.9, 0.9, []);
   }
